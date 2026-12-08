@@ -1312,7 +1312,7 @@ function splat(pos, n, color, size) {
 const debris = [];
 function toDebris(obj, vel, color, drip = 1.5) {
   scene.attach(obj);
-  debris.push({ obj, v: vel.clone(), av: new V3(MR(-8, 8), MR(-8, 8), MR(-8, 8)), life: 12, color, drip, landed: false });
+  debris.push({ obj, v: vel.clone(), av: new V3(MR(-8, 8), MR(-8, 8), MR(-8, 8)), life: 20, color, drip, landed: false });   // 20 s to grab it and use it as a club
   if (debris.length > 90) { const d = debris.shift(); scene.remove(d.obj); }
 }
 function updateDebris(dt) {
@@ -1596,12 +1596,13 @@ const head = new V3(), headPrev = new V3();
 const ST = {
   hp: 100, maxHp: 100, mana: 100, maxMana: 100, kills: 0,
   // runes you own: 0 = not found yet, 1-4 = rarity (higher = stronger spell). You start with two common runes.
-  runes: { fireball: 1, frost: 1, gust: 0, wall: 0, blink: 0, lightning: 0, imbue: 0, fly: 0, boulder: 0, vines: 0, heal: 0, meteor: 0 },
+  runes: { fireball: 1, frost: 1, gust: 0, wall: 0, blink: 0, lightning: 0, imbue: 0, fly: 0, boulder: 0, vines: 0, heal: 0, meteor: 0,
+    acid: 0, lava: 0, thunder: 0, icespikes: 0, tornado: 0, missiles: 0, nova: 0, beam: 0, surge: 0, stoneskin: 0, bubble: 0, gravity: 0, grapple: 0, starfall: 0, quake: 0 },
   weapons: { sword: true, hammer: false, spear: false, axe: false, scythe: false }, weapon: 'sword',   // weapons you own + the one in your right hand
   flyT: 0, featherT: 0,   // Sky Wings: flying time left, then a slow float down
   imbueEl: 'fire', imbueT: 0,   // Element Blade: which element your rune has, and how long your weapons stay charged
   equipped: ['fireball', 'frost'],   // up to 4 runes equipped at the Rune Altar = the spells you can cast
-  relics: { feather: false, ember: false, hide: false },
+  relics: { feather: false, ember: false, hide: false, pearl: false, fang: false, clover: false },
   cleared: {},                       // locations whose boss you've beaten
   dead: 0, playing: false, shieldUp: false,
 };
@@ -1632,8 +1633,30 @@ const SPELLS = {
   vines: { name: 'Vine Snare', mana: 14, cd: 9, color: 0x5fd34a },         // roots grab enemies and hold them still
   heal: { name: 'Healing Bloom', mana: 22, cd: 20, color: 0xff8fc8 },      // heal yourself over a few seconds
   meteor: { name: 'Meteor Strike', mana: 30, cd: 25, color: 0xff5a1a },    // the biggest spell = the longest cooldown
+  // ---- round 27: a big batch of new spells
+  acid: { name: 'Acid Spit', mana: 10, cd: 3, color: 0x8aff3a },
+  lava: { name: 'Lava Pool', mana: 20, cd: 12, color: 0xff4a1a },
+  thunder: { name: 'Thunder Clap', mana: 16, cd: 8, color: 0xfff3a0 },
+  icespikes: { name: 'Ice Spikes', mana: 15, cd: 6, color: 0xbfefff },
+  tornado: { name: 'Tornado', mana: 22, cd: 14, color: 0xd8e4ea },
+  missiles: { name: 'Magic Missiles', mana: 12, cd: 4, color: 0xd27aff },
+  nova: { name: 'Frost Nova', mana: 18, cd: 12, color: 0x9fe6ff },
+  beam: { name: 'Arcane Beam', mana: 20, cd: 7, color: 0xff7ad8 },
+  surge: { name: 'Mana Surge', mana: 0, cd: 30, color: 0x4aa8ff },
+  stoneskin: { name: 'Stone Skin', mana: 16, cd: 20, color: 0xb0a090 },
+  bubble: { name: 'Bubble Shield', mana: 18, cd: 18, color: 0x9fdcff },
+  gravity: { name: 'Gravity Well', mana: 24, cd: 16, color: 0x8a4aff },
+  grapple: { name: 'Grapple Hook', mana: 6, cd: 2.5, color: 0xd8b07a },
+  starfall: { name: 'Star Fall', mana: 26, cd: 18, color: 0xffe27a },
+  quake: { name: 'Earthquake', mana: 24, cd: 15, color: 0xb08a5a },
+  // ---- secret APE KING spells: only unlocked by the owner code (they're not in chests)
+  voidburst: { name: 'Void Collapse', mana: 40, cd: 20, color: 0xa04aff },
+  apefist: { name: "Ape King's Fist", mana: 35, cd: 15, color: 0xffd24a },
+  timestop: { name: 'Royal Time Stop', mana: 40, cd: 30, color: 0xc8b8ff },
 };
-const ORDER = ['fireball', 'frost', 'gust', 'wall', 'blink', 'lightning', 'imbue', 'fly', 'boulder', 'vines', 'heal', 'meteor'];
+const OWNER_SPELLS = ['voidburst', 'apefist', 'timestop'];
+const ORDER = ['fireball', 'frost', 'gust', 'wall', 'blink', 'lightning', 'imbue', 'fly', 'boulder', 'vines', 'heal', 'meteor',
+  'acid', 'lava', 'thunder', 'icespikes', 'tornado', 'missiles', 'nova', 'beam', 'surge', 'stoneskin', 'bubble', 'gravity', 'grapple', 'starfall', 'quake'];
 // what each spell does (shown in the SPELL INDEX tab of the menu)
 const SPELL_DESC = {
   fireball: 'Throws a ball of fire that explodes on hit.',
@@ -1648,6 +1671,24 @@ const SPELL_DESC = {
   vines: 'Roots burst out of the ground and hold enemies in place.',
   heal: 'Flowers bloom around you and heal you over 4 seconds.',
   meteor: 'Calls a flaming meteor down from the sky onto where you point. Huge blast!',
+  acid: 'Spits a glob of acid that leaves a sizzling puddle. Enemies in it get hurt and slowed.',
+  lava: 'Turns the ground where you point into bubbling lava for 5 seconds.',
+  thunder: 'A booming blast of lightning all around you that throws enemies back.',
+  icespikes: 'A row of ice spikes bursts out of the ground in the direction you point.',
+  tornado: 'Sends out a spinning tornado that sucks enemies up and tosses them around.',
+  missiles: 'Fires 5 purple darts that chase the nearest enemies.',
+  nova: 'Freezes every enemy around you solid in blocks of ice.',
+  beam: 'A laser of pure magic that goes straight through every enemy in a line.',
+  surge: 'Free to cast! Refills your mana over 3 seconds.',
+  stoneskin: 'Your fur turns to stone: you take way less damage for a while.',
+  bubble: 'A bubble around you bounces shots back and soaks up hits.',
+  gravity: 'A tiny black hole pulls enemies together, then explodes.',
+  grapple: 'Shoots a rope where you point and yanks you to it. Great for climbing!',
+  starfall: 'Makes shooting stars rain down on the spot you point at.',
+  quake: 'Smash the ground: enemies around you get bounced into the air.',
+  voidburst: 'APE KING ONLY. A red orb and a blue orb crash together into a giant purple blast that tears through everything in a line.',
+  apefist: 'APE KING ONLY. A giant golden ape fist punches down from the sky onto where you point.',
+  timestop: 'APE KING ONLY. Freezes every enemy and every shot around you for 5 seconds.',
 };
 const spellCd = s => SPELLS[s].cd * (0.85 + 0.15 * runePower(s));   // Common 1x ... Legendary ~1.17x
 // every spell has its OWN cooldown timer (Josh: casting one spell shouldn't make the others wait)
@@ -1678,6 +1719,9 @@ const RELICS = {
   feather: { name: 'Feather Charm', desc: 'Higher, faster flings', color: 0xbfe8ff },
   ember: { name: 'Ember Ring', desc: 'Bigger fireballs', color: 0xff8a3a },
   hide: { name: 'Troll Hide', desc: 'Take less damage + heal faster', color: 0x8fd16a },
+  pearl: { name: 'Mana Pearl', desc: 'Mana refills 60% faster', color: 0x7fd8ff },
+  fang: { name: 'Wolf Fang', desc: 'Weapons and fists hit 30% harder', color: 0xe8e0d0 },
+  clover: { name: 'Lucky Clover', desc: 'Rarer chests + more elite enemies', color: 0x5fd34a },
 };
 
 // ---------------------------------------------------------------- hands (VR)
@@ -1961,6 +2005,10 @@ const hands = [0, 1].map(i => {
 function setupHand(h) {
   h.model.scale.x = h.side === 'left' ? 1 : -1;   // mirror for the right hand
   h.gem.position.x = h.side === 'left' ? -0.048 : 0.048;
+  // the weapon's handle goes THROUGH your curled fingers (Josh: the sword wasn't inside the hand). The fist's tunnel runs
+  // up and down (thumb on top), so the blade comes out of the top of your fist, tipped a little forward.
+  h.sword.position.set(h.side === 'left' ? 0.033 : -0.033, 0, -0.045);
+  h.sword.rotation.set(Math.PI / 2 - 0.35, 0, 0);
   h.hg.visible = true;
 }
 const handBySide = s => hands.find(h => h.side === s) || hands[s === 'left' ? 0 : 1];
@@ -2036,7 +2084,7 @@ function attachWrist() {
   const l = handBySide('left');
   l.hg.add(wrist);
   wrist.position.set(-0.06, 0.0, 0.1);
-  wrist.rotation.set(0, -Math.PI / 2, 0);   // on the back of the left wrist, facing outward
+  wrist.rotation.set(0, -Math.PI / 2, Math.PI);   // on the back of the left wrist, facing outward (spun 180° so it's the right way up: Josh saw it upside down)
 }
 const bannerCanvas = document.createElement('canvas'); bannerCanvas.width = 1024; bannerCanvas.height = 160;
 const bannerTex = new THREE.CanvasTexture(bannerCanvas);
@@ -2085,6 +2133,12 @@ const ICONS = {
   feather: { d: 'M20 4C12 4 6 10 6 18l-2 2M6 18c6 0 12-5 14-14M10 14h5M8 11h6' },
   ember: { d: 'M12 21a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 9l-2-5h4z' },
   hide: { d: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z' },
+  pearl: { d: 'M6 12a6 6 0 1 0 12 0a6 6 0 1 0-12 0zM9.5 10a3 3 0 0 1 3-2.5' },
+  fang: { d: 'M6 3c0 8 3 14 6 18 3-4 6-10 6-18zM9.5 3c0 5 1 8 2.5 11 1.5-3 2.5-6 2.5-11' },
+  clover: { d: 'M12 12c-4-1-6-4-3.5-6.5S12 8 12 12zM12 12c1-4 4-6 6.5-3.5S16 12 12 12zM12 12c4 1 6 4 3.5 6.5S12 16 12 12zM12 12c-1 4-4 6-6.5 3.5S8 12 12 12zM12 12l3 9' },
+  banana: { d: 'M4 5c-1 8 4 14 12 14 2 0 4-1 4-2.5-7 0-12-4-12-11.5C8 4 5 3.5 4 5z', fill: true },
+  coin: { d: 'M12 2.5a9.5 9.5 0 1 0 0.01 0zM12 6v12M14.8 9c-.4-1-1.5-1.5-2.8-1.5-1.6 0-2.8.8-2.8 2 0 2.8 5.8 1.5 5.8 4.4 0 1.2-1.3 2-2.9 2-1.4 0-2.5-.6-2.9-1.6' },
+  quest: { d: 'M6 3h10l3 3v15H6zM9 8h7M9 12h7M9 16h4' },
   kill: { d: 'M14 4h6v6l-9 9-6-6zM4 20l3-3M7 14l3 3' },
   foe: { d: 'M12 3a7 7 0 0 0-7 7v4l2 2v4h10v-4l2-2v-4a7 7 0 0 0-7-7zM9 12h.01M15 12h.01' },
   lock: { d: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z' },
@@ -2092,6 +2146,24 @@ const ICONS = {
   vines: { d: 'M12 22V13c0-4 3-7 7-8M12 16c-3 0-7-2-7-7M19 5c-1 3-4 3-5 2M5 9c3-1 4 1 3 3M12 13c-1-4-3-6-6-8' },
   heal: { d: 'M12 21s-7.5-4.6-9.3-9.2C1.5 8.6 3.6 5 7 5c2.2 0 3.7 1.3 5 3 1.3-1.7 2.8-3 5-3 3.4 0 5.5 3.6 4.3 6.8C19.5 16.4 12 21 12 21z', fill: true },
   meteor: { d: 'M4 15.5a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0zM11 12l9-9M13.5 15l7.5-6M9 10l4-7.5' },
+  acid: { d: 'M12 3c3 5 6 8 6 11a6 6 0 0 1-12 0c0-3 3-6 6-11zM9.5 14.5a2.5 2.5 0 0 0 2.5 2.5' },
+  lava: { d: 'M2 18c3-3 5 0 8-2s5-3 8-1 2 1 4 0M2 22h20M12 3l-2 5h4l-2 5' },
+  thunder: { d: 'M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.5 2.5M16.5 16.5L19 19M5 19l2.5-2.5M16.5 7.5L19 5' },
+  icespikes: { d: 'M2 20h20M3 20l3-9 3 9M9 20l3-15 3 15M15 20l3-9 3 9' },
+  tornado: { d: 'M3 4h18M5 8h14M7 12h9M9 16h5M10 20h2' },
+  missiles: { d: 'M3 12h12M12 8.5l3.5 3.5-3.5 3.5M3 5h8M8.5 2.5L11 5 8.5 7.5M3 19h8M8.5 16.5L11 19l-2.5 2.5' },
+  nova: { d: 'M12 2v20M2 12h20M5 5l14 14M19 5L5 19M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0' },
+  beam: { d: 'M2 12h13M15 7l7 5-7 5zM2 8h5M2 16h5' },
+  surge: { d: 'M12 2l7 10-7 10-7-10zM12 7v10M9 12h6' },
+  stoneskin: { d: 'M5 8l4-4h6l4 4v7l-4 5H9l-4-5zM9 4l3 6 3-6M5 15h14M12 10v10' },
+  bubble: { d: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM7.5 9.5A5 5 0 0 1 11 6.5' },
+  gravity: { d: 'M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 3a9 9 0 0 1 9 9M21 12a9 9 0 0 1-9 9M12 21a9 9 0 0 1-9-9M3 12a9 9 0 0 1 9-9' },
+  grapple: { d: 'M10 4a2 2 0 1 0 4 0a2 2 0 1 0-4 0M12 6v15M5 13c0 4 3 8 7 8s7-4 7-8M3 15l2-2 2 2M17 15l2-2 2 2' },
+  starfall: { d: 'M15 2l1.6 3.4 3.7.5-2.7 2.6.7 3.7-3.3-1.8-3.3 1.8.7-3.7-2.7-2.6 3.7-.5zM9 13l-6 8M12 16l-4 6M6 11l-4 5' },
+  quake: { d: 'M2 12h4l2-5 3 10 3-13 3 10 2-2h3M4 21h16' },
+  voidburst: { d: 'M5 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M12 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M1 12h2M21 12h2M12 3v3M12 18v3' },
+  apefist: { d: 'M7 11V7.5a1.5 1.5 0 0 1 3 0V10M10 9.5V6a1.5 1.5 0 0 1 3 0v3.5M13 9.5V7a1.5 1.5 0 0 1 3 0v4M16 10.5a1.5 1.5 0 0 1 3 0V14c0 4-3 7-7 7s-6-2.5-6-6.5V12a1.5 1.5 0 0 1 3 0' },
+  timestop: { d: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM12 7v5l3 2M9 1.5h6' },
 };
 const svgIcon = (k, extra = '') => { const I = ICONS[k]; return `<svg viewBox="0 0 24 24" ${extra} ${I.fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'}><path d="${I.d}"/></svg>`; };
 const PATHS = {}; for (const k in ICONS) PATHS[k] = new Path2D(ICONS[k].d);
@@ -2153,12 +2225,14 @@ function drawWrist() {
   let rx = 24;
   for (const r in RELICS) {
     const got = ST.relics[r], col = got ? hexStr(RELICS[r].color) : 'rgba(255,255,255,0.25)';
-    c.strokeStyle = col; c.lineWidth = 2; c.setLineDash(got ? [] : [4, 4]); c.beginPath(); c.arc(rx + 18, 284, 17, 0, 7); c.stroke(); c.setLineDash([]);
-    drawIcon(c, r, rx + 18, 284, 18, col); rx += 44;
+    c.strokeStyle = col; c.lineWidth = 2; c.setLineDash(got ? [] : [4, 4]); c.beginPath(); c.arc(rx + 13, 284, 12.5, 0, 7); c.stroke(); c.setLineDash([]);
+    drawIcon(c, r, rx + 13, 284, 14, col); rx += 30;
   }
-  c.textAlign = 'left'; c.fillStyle = '#b8acd9'; c.font = '800 14px "Trebuchet MS",system-ui'; c.fillText('X = MENU', 196, 290);
-  drawIcon(c, 'kill', 380, 284, 22, '#ffcf6b');
-  c.textAlign = 'left'; c.fillStyle = '#fff'; c.font = '900 24px "Trebuchet MS",system-ui'; c.fillText(ST.kills, 398, 293);
+  c.textAlign = 'left'; c.fillStyle = '#ffd24a'; c.font = '900 16px "Trebuchet MS",system-ui'; c.fillText('LV ' + PROG.level, 214, 280);
+  c.fillStyle = '#b8acd9'; c.font = '800 12px "Trebuchet MS",system-ui'; c.fillText('X = MENU', 214, 298);
+  drawIcon(c, 'banana', 310, 284, 20, '#ffd84a'); c.fillStyle = '#fff'; c.font = '900 20px "Trebuchet MS",system-ui'; c.fillText(PROG.bananas.length, 324, 292);
+  drawIcon(c, 'coin', 380, 284, 22, '#ffc42a');
+  c.textAlign = 'left'; c.fillStyle = '#ffd24a'; c.font = '900 22px "Trebuchet MS",system-ui'; c.fillText(PROG.coins, 396, 292);
   wristTex.needsUpdate = true;
 }
 const el = id => document.getElementById(id);
@@ -2188,7 +2262,10 @@ function updateDomHud() {
     sl.querySelector('.cd').style.height = clamp((CDS[s] || 0) / spellCd(s), 0, 1) * 100 + '%';
   }
   const foes = enemies.filter(e => e.alive).length;
-  el('stats').innerHTML = `<div class="chip" style="color:#ffcf6b">${svgIcon('kill')}<span style="color:#fff">${ST.kills}</span></div>
+  el('stats').innerHTML = `<div class="chip" style="color:#ffd24a"><span style="color:#ffd24a">LV ${PROG.level}</span></div>
+    <div class="chip" style="color:#ffd84a">${svgIcon('banana')}<span style="color:#fff">${PROG.bananas.length}/${BANANA_TOTAL}</span></div>
+    <div class="chip" style="color:#ffc42a">${svgIcon('coin')}<span style="color:#ffd24a">${PROG.coins}</span></div>
+    <div class="chip" style="color:#ffcf6b">${svgIcon('kill')}<span style="color:#fff">${ST.kills}</span></div>
     <div class="chip" style="color:#ff7a8a">${svgIcon('foe')}<span style="color:#fff">${foes}</span></div>` +
     Object.keys(RELICS).map(r => `<div class="relic ${ST.relics[r] ? 'got' : ''}" style="--c:${hexStr(RELICS[r].color)}" title="${RELICS[r].name}: ${RELICS[r].desc}">${svgIcon(r)}</div>`).join('');
 }
@@ -2288,12 +2365,12 @@ function updatePickups(dt, t, touchPts) {
         u.glow.position.y = 0.3 + Math.min(0.6, k.openT * 0.8); u.glow.rotation.y += dt * 3;
         u.beam.material.opacity = Math.max(0, 0.25 - k.openT * 0.1);
         if (!k.taken && k.openT > 0.7) {
-          k.taken = true; u.glow.visible = false;
+          k.taken = true; u.glow.visible = false; addStat('chests');
           if (k.kind === 'rune') {
             gainRune(k.rune, k.rarity); if (u.halo) u.halo.visible = false;
             sparks(tmp.copy(k.mesh.position).setY(k.mesh.position.y + 0.8), RARITY[k.rarity].hex, 40 + k.rarity * 20, 5, 0.9, 0.06);
           } else {
-            ST.relics[k.relic] = true;
+            ST.relics[k.relic] = true; PROG.relics[k.relic] = true; saveProg();
             const R = RELICS[k.relic];
             banner(`${R.name}! ${R.desc}`, hexStr(R.color), 4); sfx.level();
             sparks(tmp.copy(k.mesh.position).setY(k.mesh.position.y + 0.8), R.color, 50, 4, 0.8, 0.06);
@@ -2320,7 +2397,7 @@ function updatePickups(dt, t, touchPts) {
       k.taken = true; k.mesh.visible = false;
       sparks(k.mesh.position, k.kind === 'shard' ? SPELLS[k.spell].color : 0x5fe3ff, 30, 3, 0.6, 0.05);
       if (k.kind === 'crystal') { k.respawn = 90; ST.mana = Math.min(ST.maxMana, ST.mana + 25); sfx.pickup(); }
-      else { scene.remove(k.mesh); pickups.splice(i, 1); }
+      else { if (k.kind === 'banana') gotBanana(k); scene.remove(k.mesh); pickups.splice(i, 1); }
     }
   }
 }
@@ -2328,7 +2405,9 @@ function updatePickups(dt, t, touchPts) {
 const RARITY_ODDS = [   // % chance of [Common, Rare, Epic, Legendary], by how hard the land is
   [0, 100, 0, 0], [65, 28, 7, 0], [35, 42, 19, 4], [12, 38, 38, 12], [0, 28, 46, 26]];
 const CHEST_COUNT = [1, 2, 3, 3, 4];   // harder land = more chests
-function rollRarity(d) { let x = Math.random() * 100; for (let i = 0; i < 4; i++) { x -= RARITY_ODDS[d][i]; if (x < 0) return i + 1; } return 4; }
+function rollRarity1(d) { let x = Math.random() * 100; for (let i = 0; i < 4; i++) { x -= RARITY_ODDS[d][i]; if (x < 0) return i + 1; } return 4; }
+// Lucky Clover: roll twice and keep the better one
+function rollRarity(d) { const a = rollRarity1(d); return ST.relics.clover ? Math.max(a, rollRarity1(d)) : a; }
 function addRuneChest(pos, rune, rarity) {
   const R = RARITY[rarity], m = chestMesh(R.hex);
   m.position.copy(pos); m.scale.setScalar(1 + (rarity - 1) * 0.15); scene.add(m);   // rarer chests are bigger
@@ -2343,6 +2422,437 @@ function addRuneChest(pos, rune, rarity) {
 addRuneChest(new V3(TX + 1.4, 14.6, TZ), ORDER[(Math.random() * ORDER.length) | 0], 2);
 // an Element Blade chest waits on top of one of the stone pillars in the ring of pillars
 addRuneChest(pillarTops[1].clone().setY(pillarTops[1].y - 0.45), 'imbue', 1);
+
+// ================================================================= ROUND 28: golden bananas, elite enemies, quests + levels, more relics
+// Your level, XP, bananas, finished quests and relics are saved on this device (localStorage), so they're still there next time.
+const PROG = (() => { try { return JSON.parse(localStorage.getItem('wildspell.progress')) || {}; } catch (e) { return {}; } })();
+PROG.bananas ??= []; PROG.level ??= 1; PROG.xp ??= 0; PROG.done ??= []; PROG.base ??= {}; PROG.stats ??= {}; PROG.relics ??= {};
+function saveProg() { try { localStorage.setItem('wildspell.progress', JSON.stringify(PROG)); } catch (e) { } }
+const levelNeed = l => 80 + 40 * l;   // XP needed to go from level l to l+1
+function applyLevel() { ST.maxHp = 100 + 5 * (PROG.level - 1); ST.maxMana = 100 + 5 * (PROG.level - 1); }
+applyLevel(); ST.hp = ST.maxHp; ST.mana = ST.maxMana;
+function gainXp(n) {
+  PROG.xp += n;
+  while (PROG.xp >= levelNeed(PROG.level)) {
+    PROG.xp -= levelNeed(PROG.level); PROG.level++; applyLevel(); ST.hp = ST.maxHp; ST.mana = ST.maxMana;
+    banner(`LEVEL UP! Level ${PROG.level}: +5 max health and mana`, '#ffd24a', 3.5); sfx.level();
+    glowBurst(head.clone().setY(head.y - 0.8), 0xffd24a, 50, 3, 0.8, 0.07); ringFx(head.clone().setY(groundH(head.x, head.z) + 0.1), 0xffd24a, 2.5, 0.6); pulseAll(0.8, 200);
+  }
+  saveProg(); if (MENU.open && MENU.tab === 'quests') drawMenu();
+}
+function addStat(k, n = 1) { PROG.stats[k] = (PROG.stats[k] || 0) + n; checkQuests(); }
+
+// ---- GOLDEN BANANAS: hidden on tree tops, pillars, towers, floating stones and out in every land
+const BANANA_MAT = new THREE.MeshStandardMaterial({ color: 0xffd84a, emissive: 0x8a6400, emissiveIntensity: 0.7, roughness: 0.35, metalness: 0.3 });
+const BANANA_GEO = (() => {
+  const pts = []; for (let i = 0; i <= 10; i++) { const a = -1 + 2 * i / 10; pts.push(new V3(Math.sin(a) * 0.24, 0.24 - Math.cos(a) * 0.24, 0)); }
+  const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.05, 8, false), p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) {   // thinner at the two ends, like a real banana
+    const t = uv.getX(i), k = 0.35 + 0.65 * Math.sin(Math.PI * t), cx = Math.sin(-1 + 2 * t) * 0.24, cy = 0.24 - Math.cos(-1 + 2 * t) * 0.24;
+    p.setXYZ(i, cx + (p.getX(i) - cx) * k, cy + (p.getY(i) - cy) * k, p.getZ(i) * k);
+  }
+  g.computeVertexNormals(); return g;
+})();
+const BANANA_SPOTS = [];
+{
+  const add = p => { if (p && !BANANA_SPOTS.some(q => q.distanceTo(p) < 3)) BANANA_SPOTS.push(p.clone()); };
+  pillarTops.forEach((p, i) => i % 2 === 1 && i > 1 && add(p));
+  ledges.forEach((p, i) => i !== 7 && i % 2 === 0 && add(p));
+  treeTops.slice(2, 9).forEach(add);
+  [2, 4].forEach(i => stones[i] && add(new V3(stones[i][0], stones[i][1] + 1.3, stones[i][2])));
+  add(onTop(TX - 1.2, TZ + 1.1)); add(onTop(BTX - 1.4, BTZ - 1.4));
+  for (const r of REGIONS) { add(onTop(r.x + 24, r.z - 14)); add(onTop(r.x - 20, r.z + 22)); }
+  [[40, 30], [-60, -20], [90, 90], [-100, 70], [20, -100], [-30, 120], [120, -60], [-130, -110], [150, 140], [-150, -40]].forEach(([x, z]) => add(onTop(x, z)));
+  BANANA_SPOTS.length = Math.min(25, BANANA_SPOTS.length);
+}
+const BANANA_TOTAL = BANANA_SPOTS.length;
+BANANA_SPOTS.forEach((p, idx) => {
+  if (PROG.bananas.includes(idx)) return;   // you already found this one
+  const m = new THREE.Group(), b = new THREE.Mesh(BANANA_GEO, BANANA_MAT); b.position.set(0, -0.12, 0); b.castShadow = true; m.add(b);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), mat(0x5a3a1a)); tip.position.set(Math.sin(1) * 0.24, 0.24 - Math.cos(1) * 0.24 - 0.12, 0); m.add(tip);
+  m.add(glowSprite(0xffe27a, 1.3, 0.55));
+  m.position.copy(p); scene.add(m);
+  pickups.push({ kind: 'banana', idx, pos: p.clone(), mesh: m, taken: false });
+});
+function gotBanana(k) {
+  if (PROG.bananas.includes(k.idx)) return;
+  PROG.bananas.push(k.idx); saveProg();
+  const n = PROG.bananas.length;
+  banner(n === BANANA_TOTAL ? `You found ALL ${n} Golden Bananas! BANANA KING!` : `Golden Banana! ${n} / ${BANANA_TOTAL}`, '#ffd84a', 3);
+  [659, 784, 1047].forEach((f, j) => setTimeout(() => tone(f, 0.15, 'square', 0.05), j * 80));
+  sparks(k.mesh.position, 0xffd84a, 40, 4, 0.7, 0.06); pulseAll(0.6, 80);
+  gainXp(25);
+  if (n % 5 === 0) {   // every 5 bananas: a bonus chest
+    setTimeout(() => { banner(`${n} bananas: bonus chest!`, '#ffd84a', 2.5); dropChestNearYou(Math.min(4, 1 + n / 5 | 0)); }, 1500);
+  }
+  checkQuests();
+}
+function dropChestNearYou(rar) {
+  const f = camera.getWorldDirection(new V3()).setY(0); if (f.lengthSq() < 1e-4) f.set(0, 0, -1); f.normalize();
+  let x = head.x + f.x * 1.8, z = head.z + f.z * 1.8;
+  if (topAt(x, z) > groundH(head.x, head.z) + 1.5 && !ST.flyT) { x = head.x; z = head.z; }
+  addRuneChest(new V3(x, topAt(x, z), z), ORDER[(Math.random() * ORDER.length) | 0], rar);
+}
+
+// ---- NEW RELICS: hidden where you have to look hard
+addChest('pearl', treeTops[treeTops.length - 1].clone());
+addChest('fang', new V3(stones[3][0], stones[3][1] + 1.4, stones[3][2]));
+{ const W = REGIONS.find(r => r.id === 'woods'); addChest('clover', onTop(W.x - 26, W.z - 24)); }
+for (const r in PROG.relics) if (PROG.relics[r] && r in ST.relics) {   // relics you found last time
+  ST.relics[r] = true; if (r === 'feather') { MOVE.jumpMult += 0.2; MOVE.maxSpeed += 2; }
+  const k = pickups.find(k => k.kind === 'chest' && k.relic === r); if (k) { k.taken = true; k.openT = 2; k.mesh.userData.lid.rotation.x = -1.9; k.mesh.userData.beam.visible = false; }
+}
+
+// ---- ELITE ENEMIES: now and then a tougher, golden-glowing one shows up. Beat it for a rune chest.
+const eliteChance = () => ST.relics.clover ? 0.15 : 0.08;
+function makeElite(e) {
+  e.elite = true; e.hp *= 2.5; e.maxHp *= 2.5; e.dmgK *= 1.3;
+  const s = glowSprite(0xffd24a, 3.2 * e.s, 0.4); s.position.y = 1.1 * e.s; e.g.add(s);
+  banner(`An ELITE ${e.type === 'knight' ? 'Knight' : 'Witch'} appeared! Beat it for a chest`, '#ffd24a', 2.5);
+}
+function spawnFoe(type, x, z, opt) { const e = makeEnemy(type, x, z, opt); if (e && Math.random() < eliteChance()) makeElite(e); return e; }
+function onKill(e) {
+  addStat('kills'); addStat(e.type === 'knight' ? 'knights' : 'mages');
+  let xp = e.boss ? 200 : e.type === 'knight' ? 12 : 10;
+  if (e.elite) {
+    addStat('elites'); xp += 50;
+    const p = e.pos.clone(); setTimeout(() => { addRuneChest(new V3(p.x, topAt(p.x, p.z), p.z), ORDER[(Math.random() * ORDER.length) | 0], rollRarity(Math.min(4, (e.diff || 1) + 1))); banner('The elite dropped a chest!', '#ffd24a', 2); }, 600);
+    setTimeout(() => addCoins(40, 'an elite'), 2700);
+  }
+  if (e.boss && e.region) addStat('boss_' + e.region.id);
+  gainXp(xp);
+}
+
+// ---- QUESTS: 3 at a time. Finish one = XP + a rune chest, and the next one unlocks.
+const QUESTS = [
+  { id: 'knights1', name: 'Knight Hunter', desc: 'Defeat 8 knights', stat: 'knights', n: 8, xp: 80, rar: 1 },
+  { id: 'casts1', name: 'Spell Slinger', desc: 'Cast 25 spells', stat: 'casts', n: 25, xp: 60, rar: 1 },
+  { id: 'banana3', name: 'Going Bananas', desc: 'Find 3 Golden Bananas', stat: 'bananas', n: 3, abs: true, xp: 80, rar: 2 },
+  { id: 'mages1', name: 'Witch Hunt', desc: 'Defeat 6 witches', stat: 'mages', n: 6, xp: 90, rar: 2 },
+  { id: 'climb', name: 'Head in the Clouds', desc: 'Get 15 m above the ground', stat: 'height', n: 15, abs: true, xp: 100, rar: 2 },
+  { id: 'quarry', name: 'Rock Bottom', desc: 'Beat the Boulder King (Stone Quarry)', stat: 'boss_quarry', n: 1, abs: true, xp: 200, rar: 3 },
+  { id: 'chests', name: 'Treasure Hunter', desc: 'Open 5 chests', stat: 'chests', n: 5, xp: 120, rar: 2 },
+  { id: 'elites', name: 'Elite Slayer', desc: 'Defeat 2 golden ELITE enemies', stat: 'elites', n: 2, xp: 150, rar: 3 },
+  { id: 'woods', name: 'Ghost Buster', desc: 'Beat The Phantom (Ghost Woods)', stat: 'boss_woods', n: 1, abs: true, xp: 250, rar: 3 },
+  { id: 'banana12', name: 'Banana Hoard', desc: 'Find 12 Golden Bananas', stat: 'bananas', n: 12, abs: true, xp: 200, rar: 3 },
+  { id: 'army', name: 'Army Crusher', desc: 'Defeat 60 enemies', stat: 'kills', n: 60, xp: 250, rar: 3 },
+  { id: 'peaks', name: 'Gone With the Wind', desc: 'Beat the Sky Witch (Windy Peaks)', stat: 'boss_peaks', n: 1, abs: true, xp: 300, rar: 4 },
+  { id: 'collector', name: 'Spell Collector', desc: 'Own 15 different spells', stat: 'owned', n: 15, abs: true, xp: 300, rar: 4 },
+  { id: 'ruins', name: 'Storm Chaser', desc: 'Beat the Storm Warden (Storm Ruins)', stat: 'boss_ruins', n: 1, abs: true, xp: 400, rar: 4 },
+  { id: 'bananaAll', name: 'Banana King', desc: `Find all ${BANANA_TOTAL} Golden Bananas`, stat: 'bananas', n: BANANA_TOTAL, abs: true, xp: 600, rar: 4 },
+];
+const qVal = q => q.stat === 'owned' ? ORDER.filter(owns).length : q.stat === 'bananas' ? PROG.bananas.length : (PROG.stats[q.stat] || 0);
+const qProg = q => clamp(qVal(q) - (q.abs ? 0 : (PROG.base[q.id] || 0)), 0, q.n);
+function activeQuests() {
+  const out = [];
+  for (const q of QUESTS) {
+    if (PROG.done.includes(q.id)) continue;
+    if (!q.abs && PROG.base[q.id] == null) { PROG.base[q.id] = qVal(q); saveProg(); }   // counting starts when the quest shows up
+    out.push(q); if (out.length === 3) break;
+  }
+  return out;
+}
+let questBusy = false;
+function checkQuests() {
+  if (questBusy || !ST.playing) return; questBusy = true;
+  for (const q of activeQuests()) if (qProg(q) >= q.n) completeQuest(q);
+  questBusy = false;
+}
+function completeQuest(q) {
+  PROG.done.push(q.id); saveProg();
+  banner(`QUEST DONE: ${q.name}! +${q.xp} XP + a ${RARITY[q.rar].name} chest`, '#ffd24a', 4); sfx.level();
+  [523, 659, 784, 1047].forEach((f, j) => setTimeout(() => tone(f, 0.2, 'triangle', 0.07), j * 110));
+  dropChestNearYou(q.rar);
+  gainXp(q.xp);
+  setTimeout(() => { const nq = activeQuests()[2]; if (nq) banner(`New quest: ${nq.name}: ${nq.desc}`, '#9dffcf', 3); }, 4500);
+}
+let r28T = 0;
+function updateRound28(dt) {
+  if (!ST.playing) return;
+  const up = Math.floor(head.y - groundH(head.x, head.z) - 1.2);   // how high your feet are off the ground
+  if (up > (PROG.stats.height || 0)) PROG.stats.height = up;
+  if ((r28T -= dt) <= 0) { r28T = 1; checkQuests(); }
+  for (const e of enemies) if (e.elite && e.alive && Math.random() < dt * 10) emit(sparkPool, tmp.copy(e.center).add(tmp2.set(MR(-0.5, 0.5), MR(-0.6, 0.8), MR(-0.5, 0.5))), tmp2.set(0, MR(0.5, 1.5), 0), 0.6, MR(0.03, 0.06), 0xffd24a, -0.1);
+}
+// the QUESTS page of the menu
+function drawQuests(c, B, btn, label) {
+  label('LEVEL ' + PROG.level, 40, 122, '#ffd24a', F(900, 34));
+  const need = levelNeed(PROG.level), f = PROG.xp / need;
+  c.fillStyle = 'rgba(255,255,255,0.1)'; c.beginPath(); c.roundRect(230, 98, 420, 26, 13); c.fill();
+  c.fillStyle = '#ffd24a'; c.beginPath(); c.roundRect(230, 98, Math.max(26, 420 * f), 26, 13); c.fill();
+  label(`${PROG.xp} / ${need} XP`, 440, 117, '#1a1626', F(900, 15), 'center');
+  label(`+5 health + mana every level`, 230, 146, '#b8acd9', F(700, 13));
+  drawIcon(c, 'banana', 724, 110, 34, '#ffd84a');
+  label(`${PROG.bananas.length} / ${BANANA_TOTAL}`, 748, 122, '#fff', F(900, 26)); label('golden bananas', 748, 144, '#b8acd9', F(700, 13));
+  label(`QUESTS  ·  ${PROG.done.length} / ${QUESTS.length} done`, 40, 190, '#b8acd9', F(900, 18));
+  const act = activeQuests();
+  if (!act.length) label('You finished every quest. LEGEND!', 40, 240, '#ffd24a', F(900, 24));
+  act.forEach((q, i) => {
+    const y = 204 + i * 112, p = qProg(q);
+    btn(40, y, 944, 100, () => banner(`${q.name}: ${q.desc}  (${p}/${q.n})`, '#9dffcf', 2.5), (x, y) => {
+      drawIcon(c, 'quest', x + 44, y + 50, 40, '#9dffcf');
+      label(q.name, x + 90, y + 36, '#fff', F(900, 22));
+      label(q.desc, x + 90, y + 64, '#e6defa', F(700, 16));
+      label(`Reward: ${q.xp} XP + ${RARITY[q.rar].name} chest`, x + 920, y + 34, RARITY[q.rar].color, F(800, 14), 'right');
+      c.fillStyle = 'rgba(255,255,255,0.1)'; c.beginPath(); c.roundRect(x + 560, y + 52, 360, 22, 11); c.fill();
+      c.fillStyle = '#9dffcf'; c.beginPath(); c.roundRect(x + 560, y + 52, Math.max(22, 360 * p / q.n), 22, 11); c.fill();
+      label(`${p} / ${q.n}`, x + 740, y + 68, '#ffffff', F(900, 14), 'center');
+    });
+  });
+  // relics: what you've found, and a hint for the rest
+  label('RELICS', 40, 560, '#b8acd9', F(900, 18));
+  Object.keys(RELICS).forEach((r, i) => {
+    const R = RELICS[r], got = ST.relics[r], x = 40 + (i % 3) * 318, y = 574 + (i / 3 | 0) * 72, col = got ? hexStr(R.color) : '#6f6890';
+    c.strokeStyle = col; c.lineWidth = 2; c.setLineDash(got ? [] : [5, 5]); c.beginPath(); c.arc(x + 26, y + 30, 22, 0, 7); c.stroke(); c.setLineDash([]);
+    drawIcon(c, r, x + 26, y + 30, 24, col);
+    label(got ? R.name : '???', x + 58, y + 26, got ? '#fff' : '#8a84a6', F(900, 16));
+    label(got ? R.desc : 'A hidden chest somewhere high or far', x + 58, y + 46, got ? '#cfc6ea' : '#6f6890', F(700, 12));
+  });
+  label(isVR() ? 'Point + pull the trigger to pick  ·  X closes' : 'Tab or X closes', 990, 742, '#8a84a6', F(800, 15), 'right');
+}
+
+// ================================================================= COINS + COSMETICS SHOP (Josh's idea)
+// Beat bosses (and elites) for coins, spend them in the SHOP tab of the menu. Saved in PROG (localStorage), and other
+// players in your room see what you're wearing. A "YOUR LOOK" statue at spawn wears your stuff so you can see it.
+PROG.coins ??= 0; PROG.cos ??= { owned: [], eq: {} };
+const COS_SLOTS = ['hat', 'back', 'hands', 'trail'];
+const COS_SLOT_NAME = { hat: 'HAT', back: 'BACK', hands: 'HANDS', trail: 'TRAIL' };
+const COSMETICS = [
+  { id: 'party', slot: 'hat', name: 'Party Hat', price: 500, col: 0xff5ab4 },
+  { id: 'bands', slot: 'hands', name: 'Spiked Wristbands', price: 500, col: 0x8a5a3a },
+  { id: 'leafcrown', slot: 'hat', name: 'Leaf Crown', price: 550, col: 0x5cc24a },
+  { id: 'beanie', slot: 'hat', name: 'Banana Beanie', price: 600, col: 0xffd84a },
+  { id: 'backpack', slot: 'back', name: 'Explorer Pack', price: 600, col: 0xa0703a },
+  { id: 'tophat', slot: 'hat', name: 'Fancy Top Hat', price: 700, col: 0x3a3440 },
+  { id: 'cape', slot: 'back', name: 'Hero Cape', price: 700, col: 0xd8344a },
+  { id: 'horns', slot: 'hat', name: 'Horned Helm', price: 750, col: 0xb8c0cc },
+  { id: 'sparkle', slot: 'trail', name: 'Star Trail', price: 800, col: 0xfff09a },
+  { id: 'wizard', slot: 'hat', name: 'Wizard Hat', price: 850, col: 0x7a4ad8 },
+  { id: 'glowfists', slot: 'hands', name: 'Blaze Fists', price: 850, col: 0xff8a2a },
+  { id: 'halo', slot: 'hat', name: 'Golden Halo', price: 900, col: 0xffe07a },
+  { id: 'wings', slot: 'back', name: 'Crystal Wings', price: 950, col: 0x7ae8ff },
+  { id: 'crown', slot: 'hat', name: 'Royal Crown', price: 1000, col: 0xffc42a },
+  { id: 'rainbow', slot: 'trail', name: 'Rainbow Trail', price: 1000, col: 0xff7ad8 },
+];
+const COS = Object.fromEntries(COSMETICS.map(c => [c.id, c]));
+PROG.cos.owned = PROG.cos.owned.filter(id => COS[id]);
+const cosKey = () => COS_SLOTS.map(s => PROG.cos.eq[s] || '').join(',');
+function addCoins(n, why) {
+  PROG.coins += n; saveProg();
+  banner(`+${n} coins${why ? ' for ' + why : ''}!  You have ${PROG.coins}. Spend them in MENU > SHOP`, '#ffd24a', 4);
+  [880, 1175, 1568].forEach((f, j) => setTimeout(() => tone(f, 0.12, 'square', 0.04), j * 90));
+  glowBurst(head.clone().setY(head.y - 0.5), 0xffd24a, 30, 2.5, 0.6, 0.05);
+  if (MENU.open && MENU.tab === 'shop') drawMenu();
+}
+function shopTap(id) {
+  const C = COS[id], eq = PROG.cos.eq;
+  if (PROG.cos.owned.includes(id)) {
+    if (eq[C.slot] === id) { delete eq[C.slot]; banner(`Took off the ${C.name}`, '#cfc6ea', 1.6); tone(440, 0.08, 'triangle', 0.06); }
+    else { eq[C.slot] = id; banner(`Wearing the ${C.name}!`, '#9dffcf', 2); tone(880, 0.1, 'triangle', 0.06); }
+    saveProg(); return;
+  }
+  if (PROG.coins < C.price) { banner(`The ${C.name} costs ${C.price} coins. You need ${C.price - PROG.coins} more. Beat bosses to earn coins!`, '#ff9a7a', 3.5); tone(200, 0.2, 'sawtooth', 0.04); return; }
+  PROG.coins -= C.price; PROG.cos.owned.push(id); eq[C.slot] = id; saveProg();
+  banner(`Bought the ${C.name}! You're wearing it. Look at the statue at spawn`, '#ffd24a', 3.5);
+  [523, 659, 784, 1047, 1319].forEach((f, j) => setTimeout(() => tone(f, 0.14, 'triangle', 0.07), j * 80));
+  pulseAll(0.6, 120);
+}
+// ---- the 3D models. Hats + backs go on the body (head at 0, -z = the way you face); hand items on each hand (wrist at z 0.09)
+const cosMat = (col, o = {}) => new THREE.MeshStandardMaterial({ color: col, roughness: 0.5, ...o });
+const _cosP = new V3(), _cosV = new V3();
+function makeCosmetic(id) {
+  const g = new THREE.Group(), C = COS[id];
+  const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, parent = g) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.rotation.set(rx, ry, rz); parent.add(me); return me; };
+  const gold = cosMat(0xffc42a, { metalness: 0.8, roughness: 0.25, emissive: 0x5a3a00, emissiveIntensity: 0.4 });
+  switch (id) {
+    case 'party': {
+      add(new THREE.ConeGeometry(0.085, 0.26, 20), cosMat(C.col), 0, 0.27, 0.01, 0, 0, 0.12);
+      add(new THREE.TorusGeometry(0.083, 0.013, 8, 24), cosMat(0x4ad8ff), 0.015, 0.15, 0.01, Math.PI / 2, 0, 0.12);
+      add(new THREE.SphereGeometry(0.032, 12, 8), cosMat(0xfff06a), -0.016, 0.405, 0.01);
+      for (let i = 0; i < 5; i++) add(new THREE.SphereGeometry(0.012, 6, 4), cosMat([0xfff06a, 0x4ad8ff, 0x9dff6a][i % 3]), Math.sin(i * 1.3) * 0.06, 0.2 + i * 0.03, -Math.cos(i * 1.3) * 0.06 * (1 - i * 0.15));
+      break;
+    }
+    case 'leafcrown': {
+      const lm = cosMat(C.col, { roughness: 0.7 });
+      for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2, l = add(new THREE.IcosahedronGeometry(0.045, 0), lm, Math.sin(a) * 0.15, 0.11, Math.cos(a) * 0.15, 0, a, 0); l.scale.set(0.6, 1.4, 0.35); l.rotation.x = 0.35; }
+      for (const a of [0.6, 2.4, 4.2]) add(new THREE.SphereGeometry(0.018, 8, 6), cosMat(0xff3a4a), Math.sin(a) * 0.16, 0.12, Math.cos(a) * 0.16);
+      break;
+    }
+    case 'beanie': {
+      const cap = add(new THREE.SphereGeometry(0.172, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), cosMat(C.col, { roughness: 0.9 }), 0, 0.05, 0.01); cap.scale.y = 0.9;
+      add(new THREE.TorusGeometry(0.168, 0.026, 8, 28), cosMat(0x7a4a1a, { roughness: 0.9 }), 0, 0.06, 0.01, Math.PI / 2);
+      add(new THREE.SphereGeometry(0.042, 10, 8), cosMat(0x7a4a1a, { roughness: 1 }), 0, 0.22, 0.01);
+      break;
+    }
+    case 'tophat': {
+      add(new THREE.CylinderGeometry(0.17, 0.17, 0.014, 28), cosMat(C.col, { roughness: 0.6 }), 0, 0.14, 0.01);
+      add(new THREE.CylinderGeometry(0.1, 0.105, 0.21, 24), cosMat(C.col, { roughness: 0.6 }), 0, 0.25, 0.01);
+      add(new THREE.CylinderGeometry(0.108, 0.108, 0.035, 24), cosMat(0xd8344a), 0, 0.165, 0.01);
+      break;
+    }
+    case 'horns': {
+      const helm = add(new THREE.SphereGeometry(0.18, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), cosMat(C.col, { metalness: 0.6, roughness: 0.3 }), 0, 0.04, 0.01); helm.scale.y = 0.85;
+      add(new THREE.TorusGeometry(0.178, 0.014, 8, 28), cosMat(0x8a6a3a, { metalness: 0.4 }), 0, 0.045, 0.01, Math.PI / 2);
+      for (const sx of [-1, 1]) add(new THREE.ConeGeometry(0.03, 0.17, 12), cosMat(0xf2ead2), sx * 0.19, 0.15, 0.01, 0, 0, -sx * 0.9);
+      break;
+    }
+    case 'wizard': {
+      add(new THREE.CylinderGeometry(0.24, 0.24, 0.012, 32), cosMat(C.col, { roughness: 0.8 }), 0, 0.14, 0.01);
+      add(new THREE.ConeGeometry(0.15, 0.42, 24), cosMat(C.col, { roughness: 0.8 }), 0, 0.34, 0.04, 0.22);
+      const sm = new THREE.MeshBasicMaterial({ color: 0xfff09a });
+      for (let i = 0; i < 6; i++) { const a = i * 2.1, t = 0.15 + (i % 3) * 0.08, r = 0.15 * (1 - t / 0.42) + 0.005; add(new THREE.OctahedronGeometry(0.016), sm, Math.sin(a) * r, 0.13 + t, 0.04 + Math.cos(a) * r + t * 0.2); }
+      break;
+    }
+    case 'halo': {
+      add(new THREE.TorusGeometry(0.11, 0.014, 10, 36), new THREE.MeshBasicMaterial({ color: C.col }), 0, 0, 0, Math.PI / 2);
+      add(new THREE.TorusGeometry(0.11, 0.03, 8, 36), new THREE.MeshBasicMaterial({ color: C.col, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0, 0, Math.PI / 2);
+      g.position.y = 0.3;
+      g.userData.anim = (o, t, dt) => { o.position.y = 0.3 + Math.sin(t * 2) * 0.015; o.rotation.y += dt * 0.8; };
+      break;
+    }
+    case 'crown': {
+      add(new THREE.CylinderGeometry(0.135, 0.125, 0.08, 24, 1, true), gold, 0, 0.16, 0.01).material.side = THREE.DoubleSide;
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; add(new THREE.ConeGeometry(0.022, 0.075, 8), gold, Math.sin(a) * 0.13, 0.235, 0.01 + Math.cos(a) * 0.13); }
+      for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) add(new THREE.OctahedronGeometry(0.02), cosMat(a ? 0x3a8aff : 0xff2a4a, { emissive: a ? 0x10306a : 0x6a0010 }), Math.sin(a) * 0.137, 0.16, 0.01 - Math.cos(a) * 0.137);
+      break;
+    }
+    case 'backpack': {
+      add(boxGeo(0.28, 0.3, 0.13), cosMat(C.col, { roughness: 0.9 }), 0, -0.34, 0.24);
+      add(boxGeo(0.18, 0.12, 0.03), cosMat(0x7a5028, { roughness: 0.9 }), 0, -0.4, 0.315);
+      add(new THREE.CylinderGeometry(0.05, 0.05, 0.32, 14), cosMat(0x4a8a3a, { roughness: 0.9 }), 0, -0.16, 0.23, 0, 0, Math.PI / 2);
+      for (const sx of [-1, 1]) add(boxGeo(0.04, 0.34, 0.02), cosMat(0x5a3a1a), sx * 0.1, -0.3, 0.175);
+      break;
+    }
+    case 'cape': {
+      const pv = new THREE.Group(); pv.position.set(0, -0.2, 0.21); g.add(pv);
+      const cm = cosMat(C.col, { roughness: 0.8, side: THREE.DoubleSide });
+      const cg = new THREE.PlaneGeometry(0.42, 0.56, 4, 6).translate(0, -0.28, 0), cp = cg.attributes.position;
+      for (let i = 0; i < cp.count; i++) cp.setX(i, cp.getX(i) * (0.55 + 0.45 * -cp.getY(i) / 0.56));   // narrow at the neck, wide at the bottom
+      cg.computeVertexNormals();
+      add(cg, cm, 0, 0, 0, 0, 0, 0, pv);
+      add(new THREE.SphereGeometry(0.03, 10, 8), gold, 0, 0.01, -0.01, 0, 0, 0, pv);
+      pv.rotation.x = -0.2;   // negative = the bottom swings out behind you
+      g.userData.anim = (o, t, dt, spd) => { pv.rotation.x = -(0.2 + Math.sin(t * 3) * 0.04 + Math.min(0.9, spd * 0.07)); };
+      break;
+    }
+    case 'wings': {
+      const sh = new THREE.Shape(); [[0, 0], [0.12, 0.18], [0.34, 0.27], [0.31, 0.1], [0.23, 0.03], [0.29, -0.1], [0.11, -0.07]].forEach(([x, y], i) => i ? sh.lineTo(x, y) : sh.moveTo(x, y));
+      const wg = new THREE.ShapeGeometry(sh), wm = cosMat(C.col, { emissive: C.col, emissiveIntensity: 0.6, transparent: true, opacity: 0.78, side: THREE.DoubleSide, metalness: 0.3, roughness: 0.15 });
+      const ws = [-1, 1].map(sx => { const pv = new THREE.Group(); pv.position.set(sx * 0.05, -0.26, 0.21); pv.scale.x = sx; g.add(pv); add(wg, wm, 0, 0, 0, 0, 0, 0, pv); return pv; });
+      g.userData.anim = (o, t) => { const f = 0.5 + Math.sin(t * 4) * 0.25; ws[0].rotation.y = f; ws[1].rotation.y = -f; };
+      break;
+    }
+    case 'bands': {
+      add(new THREE.TorusGeometry(0.052, 0.017, 8, 20), cosMat(0x4a2e1a, { roughness: 0.8 }), 0, 0, 0.075);
+      const sm = cosMat(0xd8dde4, { metalness: 0.8, roughness: 0.25 });
+      for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; add(new THREE.ConeGeometry(0.009, 0.032, 6), sm, Math.cos(a) * 0.069, Math.sin(a) * 0.069, 0.075, 0, 0, a - Math.PI / 2); }
+      break;
+    }
+    case 'glowfists': {
+      add(new THREE.TorusGeometry(0.05, 0.011, 8, 20), cosMat(C.col, { emissive: C.col, emissiveIntensity: 1 }), 0, 0, 0.072);
+      const glow = add(new THREE.SphereGeometry(0.085, 16, 12), new THREE.MeshBasicMaterial({ color: C.col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0, -0.01);
+      g.userData.anim = (o, t, dt) => {
+        glow.material.opacity = 0.16 + 0.08 * Math.sin(t * 9);
+        if (o.parent && Math.random() < dt * 14) { o.getWorldPosition(_cosP); emit(sparkPool, _cosP, _cosV.set(MR(-0.2, 0.2), MR(0.3, 0.9), MR(-0.2, 0.2)), 0.5, MR(0.012, 0.025), Math.random() < 0.5 ? 0xff8a2a : 0xffd24a, -0.2); }
+      };
+      break;
+    }
+  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+// put a look on a body: T = { bodyG, hands: [{ hg }...] }. On YOU (local) the hat + back are only seen by other cameras
+// (layer 5), so they never block your own view in the headset.
+function wearCosmetics(T, key) {
+  T.cosKey = key; T.cosObjs ??= [];
+  for (const o of T.cosObjs) o.parent?.remove(o);
+  T.cosObjs.length = 0; T.trail = null;
+  key.split(',').forEach((id, i) => {
+    const slot = COS_SLOTS[i]; if (!id || !COS[id] || COS[id].slot !== slot) return;
+    if (slot === 'trail') { T.trail = id; return; }
+    if (slot === 'hands') { for (const H of T.hands) { const o = makeCosmetic(id); H.hg.add(o); T.cosObjs.push(o); } return; }
+    const o = makeCosmetic(id); T.bodyG.add(o); T.cosObjs.push(o);
+    if (T.local) o.traverse(m => m.layers.set(5));
+  });
+}
+function trailPuff(id, pos, t) {
+  if (id === 'sparkle') emit(sparkPool, pos, _cosV.set(MR(-0.3, 0.3), MR(-0.1, 0.4), MR(-0.3, 0.3)), 0.6, MR(0.02, 0.04), Math.random() < 0.5 ? 0xfff09a : 0xffffff, -0.05);
+  else emit(sparkPool, pos, _cosV.set(MR(-0.15, 0.15), MR(-0.05, 0.15), MR(-0.15, 0.15)), 0.8, MR(0.03, 0.055), new THREE.Color().setHSL((t * 0.6 + MR(0, 0.08)) % 1, 1, 0.6), -0.02);
+}
+const LOCAL_LOOK = { bodyG: body, hands, local: true };
+const LOOK_POS = new V3(-2.4, 0, 4.4);
+let LOOK = null, cosT = 0;
+function makeLookStatue() {
+  const A = makeRemoteAvatar(NET.fur, 'YOUR LOOK');
+  const gy = groundH(LOOK_POS.x, LOOK_POS.z);
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.45, 0.28, 24), cosMat(0x8a8478, { map: TEX.stone || null, roughness: 0.9 }));
+  ped.position.set(LOOK_POS.x, gy + 0.14, LOOK_POS.z); ped.receiveShadow = ped.castShadow = true; scene.add(ped);
+  const yaw = Math.atan2(-(SPAWN.x - LOOK_POS.x), -(SPAWN.z - LOOK_POS.z)), q = new THREE.Quaternion().setFromAxisAngle(UP, yaw);
+  const h = new V3(LOOK_POS.x, gy + 0.28 + 0.92, LOOK_POS.z);
+  const hp = sx => new V3(sx * 0.27, -0.5, -0.16).applyQuaternion(q).add(h).toArray();
+  const p = { st: { h: h.toArray(), q: q.toArray(), hp: 100, mh: 100, cs: '', hd: [-1, 1].map(sx => ({ p: hp(sx), q: q.toArray(), ti: 0.3, gr: 0.3, fl: false })) }, av: A, head: h.clone(), name: 'YOUR LOOK', muted: true, loud: 0, fur: NET.fur };
+  for (let i = 0; i < 40; i++) updateRemote(p, 1);   // snap into the pose
+  return { A, p, ped };
+}
+function updateCosmetics(dt) {
+  cosT += dt;
+  const key = cosKey();
+  if (LOCAL_LOOK.cosKey !== key) wearCosmetics(LOCAL_LOOK, key);
+  if (!LOOK) LOOK = makeLookStatue();
+  const inRealm = WORLD === 'realm';
+  LOOK.ped.visible = inRealm;
+  if (inRealm) { LOOK.p.st.cs = key; LOOK.A.fm.color.setHex(NET.fur); updateRemote(LOOK.p, dt); } else LOOK.A.root.visible = false;
+  // moving bits (halo, cape, wings, glowing fists) on everyone
+  const looks = [[LOCAL_LOOK, V.length()], [LOOK.A, 0]];
+  for (const p of NET.players.values()) if (p.av && p.av.root.visible) looks.push([p.av, p.spd || 0]);
+  for (const [T, spd] of looks) for (const o of T.cosObjs || []) o.userData.anim?.(o, cosT, dt, spd);
+  // trails: sparkle behind moving hands (yours and other players'); the statue sparkles slowly so you can see it
+  if (LOCAL_LOOK.trail && ST.playing) {
+    if (isVR()) { for (const h of hands) if (h.active && h.world.distanceTo(h.prevWorld) / Math.max(dt, 1e-3) > 1.5 && Math.random() < 0.7) trailPuff(LOCAL_LOOK.trail, h.world, cosT); }
+    else if (V.length() > 2 && Math.random() < 0.5) trailPuff(LOCAL_LOOK.trail, _cosP.copy(head).setY(head.y - 0.6), cosT);
+  }
+  if (inRealm && LOOK.A.trail && Math.random() < dt * 10) trailPuff(LOOK.A.trail, LOOK.A.hands[(Math.random() * 2) | 0].hg.getWorldPosition(_cosP), cosT);
+  for (const p of NET.players.values()) {
+    const A = p.av; if (!A || !A.trail || !A.root.visible) continue;
+    for (const H of A.hands) { H.hg.getWorldPosition(_cosP); H.trailPrev ??= _cosP.clone(); if (_cosP.distanceTo(H.trailPrev) / Math.max(dt, 1e-3) > 1.5 && Math.random() < 0.7) trailPuff(A.trail, _cosP, cosT); H.trailPrev.copy(_cosP); }
+  }
+}
+// the SHOP page of the menu
+function drawCoin(c, x, y, r) {
+  c.fillStyle = '#ffc42a'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+  c.strokeStyle = '#a86a00'; c.lineWidth = r * 0.16; c.stroke();
+  c.strokeStyle = '#ffe58a'; c.lineWidth = r * 0.1; c.beginPath(); c.arc(x, y, r * 0.62, 0, 7); c.stroke();
+}
+function drawCosIcon(c, C, x, y) {
+  const col = hexStr(C.col);
+  c.fillStyle = 'rgba(255,255,255,0.08)'; c.beginPath(); c.arc(x, y, 34, 0, 7); c.fill();
+  c.fillStyle = col; c.strokeStyle = col; c.lineWidth = 6; c.lineCap = 'round';
+  if (C.slot === 'hat') { c.beginPath(); c.moveTo(x - 24, y + 14); c.lineTo(x + 24, y + 14); c.lineTo(x + 6, y - 22); c.lineTo(x - 6, y - 22); c.closePath(); c.fill(); c.fillRect(x - 30, y + 12, 60, 7); }
+  else if (C.slot === 'back') { c.beginPath(); c.roundRect(x - 18, y - 22, 36, 44, 9); c.fill(); }
+  else if (C.slot === 'hands') { c.beginPath(); c.arc(x, y, 18, 0, 7); c.stroke(); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; c.beginPath(); c.arc(x + Math.cos(a) * 24, y + Math.sin(a) * 24, 3.5, 0, 7); c.fill(); } }
+  else for (let i = 0; i < 5; i++) { c.fillStyle = C.id === 'rainbow' ? `hsl(${i * 60},100%,62%)` : (i % 2 ? '#fff' : col); c.beginPath(); c.arc(x - 22 + i * 11, y + 14 - i * 8, 7 - i * 0.6, 0, 7); c.fill(); }
+}
+function drawShop(c, B, btn, label, scrollBox) {
+  drawCoin(c, 64, 112, 22);
+  label(`${PROG.coins} coins`, 96, 124, '#ffd24a', F(900, 32));
+  label('Beat a boss: +325 to +550 coins  ·  elite enemies: +40', 984, 112, '#b8acd9', F(800, 15), 'right');
+  label('Tap to buy, tap again to wear / take off. Saved on this device.', 984, 136, '#8a84a6', F(700, 13), 'right');
+  const rows = Math.ceil(COSMETICS.length / 4);
+  scrollBox('shop', 40, 160, 924, 548, rows * 138 - 10, 138, card => COSMETICS.forEach((C, i) => {
+    const x = 40 + (i % 4) * 232, y = 160 + (i / 4 | 0) * 138, own = PROG.cos.owned.includes(C.id), on = PROG.cos.eq[C.slot] === C.id, can = PROG.coins >= C.price;
+    card(x, y, 222, 128, () => shopTap(C.id), (x, y) => {
+      if (on || own) { c.strokeStyle = on ? '#9dffcf' : '#c9a6ff'; c.lineWidth = on ? 5 : 2.5; c.beginPath(); c.roundRect(x + 2, y + 2, 218, 124, 13); c.stroke(); }
+      drawCosIcon(c, C, x + 48, y + 54);
+      let s = 17; c.font = F(900, s); while (c.measureText(C.name).width > 124 && s > 11) c.font = F(900, --s);
+      label(C.name, x + 92, y + 42, '#fff', F(900, s));
+      label(COS_SLOT_NAME[C.slot], x + 92, y + 62, '#b8acd9', F(800, 12));
+      if (on) label('✓ WEARING', x + 92, y + 108, '#9dffcf', F(900, 15));
+      else if (own) label('OWNED · tap to wear', x + 92, y + 108, '#c9a6ff', F(800, 13));
+      else { drawCoin(c, x + 101, y + 102, 9); label(String(C.price), x + 116, y + 108, can ? '#ffd24a' : '#8a84a6', F(900, 18)); label(can ? 'BUY' : `need ${C.price - PROG.coins}`, x + 212, y + 108, can ? '#9dffcf' : '#8a84a6', F(800, 12), 'right'); }
+    });
+  }));
+  label(isVR() ? 'Point + pull the trigger to pick  ·  X closes' : 'Tab or X closes', 990, 742, '#8a84a6', F(800, 15), 'right');
+}
 
 // ---------------------------------------------------------------- the four lands: boss circles, beams, bosses
 for (const r of REGIONS) {
@@ -2373,6 +2883,7 @@ function bossDown(e) {
   const r = e.region; if (!r) return;
   if (BOSS_WEAPON[r.id] && !ST.weapons[BOSS_WEAPON[r.id]]) setTimeout(() => gainWeapon(BOSS_WEAPON[r.id]), 2500);
   ST.cleared[r.id] = true; r.bossE = null;
+  setTimeout(() => addCoins(250 + 75 * r.diff, 'beating ' + r.boss), 4300);   // 325 / 400 / 475 / 550 coins, harder land = more
   const n = CHEST_COUNT[r.diff];
   banner(`${r.boss} defeated! ${n} chest${n > 1 ? 's' : ''} appeared`, r.color, 4);
   r.circle.material.color.setHex(0xffd24a); r.beam.material.color.setHex(0xffd24a);
@@ -2395,7 +2906,10 @@ function updateZones(dt) {
     r.circle.rotation.z += dt * 0.15;
     // walk away and the boss resets; come back for another fight (and more chests)
     if (d > 50) { r.ready = true; if (r.bossE) { scene.remove(r.bossE.g); r.bossE.alive = false; r.bossE = null; } }
-    if (!r.bossE && r.ready && d < 13 && ST.playing && !NET.active && ST.dead <= 0) spawnBoss(r);
+    // the boss wakes up as soon as you're well inside its land (it used to wait until you found the small circle in the middle)
+    if (!r.bossE && r.ready && d < 30 && ST.playing && !NET.active && ST.dead <= 0 && WORLD === 'realm') spawnBoss(r);
+    if (d < 30 && NET.active && !r.netWarned && ST.playing) { r.netWarned = true; banner('Bosses only come out when you play solo. Leave the room to fight them!', '#ffd24a', 4); }
+    if (d > 50) r.netWarned = false;
     if (r.bossE && r.bossE.alive) boss = r.bossE;
   }
   const bb = el('boss');
@@ -2428,7 +2942,9 @@ function updateCompass() {
 }
 
 // ---------------------------------------------------------------- rune loadout: picked in the menu (X in VR, Tab / X on desktop). The old Rune Altar is gone.
-const TAB_LABEL = { fireball: 'FIREBALL', frost: 'FROST', gust: 'GUST', wall: 'WALL', blink: 'BLINK', lightning: 'LIGHTNING', imbue: 'ELEM. BLADE', fly: 'SKY WINGS', boulder: 'BOULDER', vines: 'VINE SNARE', heal: 'HEALING', meteor: 'METEOR' };
+const TAB_LABEL = { fireball: 'FIREBALL', frost: 'FROST', gust: 'GUST', wall: 'WALL', blink: 'BLINK', lightning: 'LIGHTNING', imbue: 'ELEM. BLADE', fly: 'SKY WINGS', boulder: 'BOULDER', vines: 'VINE SNARE', heal: 'HEALING', meteor: 'METEOR',
+  voidburst: 'VOID', apefist: 'APE FIST', timestop: 'TIME STOP',
+  acid: 'ACID SPIT', lava: 'LAVA POOL', thunder: 'THUNDER', icespikes: 'ICE SPIKES', tornado: 'TORNADO', missiles: 'MISSILES', nova: 'FROST NOVA', beam: 'ARCANE BEAM', surge: 'MANA SURGE', stoneskin: 'STONE SKIN', bubble: 'BUBBLE', gravity: 'GRAVITY', grapple: 'GRAPPLE', starfall: 'STAR FALL', quake: 'QUAKE' };
 function drawAltar() { try { if (MENU.open) drawMenu(); } catch (e) { } }   // keep the menu up to date if it's open
 function toggleRune(s) {
   const E = ST.equipped, i = E.indexOf(s);
@@ -2631,6 +3147,7 @@ function damageEnemy(e, dmg, hitPt, dir, opt = {}) {
   if (!e.alive) return;
   dir = dir.clone();
   dmg *= dmgMult();
+  if (opt.melee && ST.relics.fang) dmg *= 1.3;   // Wolf Fang relic
   const z = opt.zone || (hitPt ? hitZone(e, hitPt, 0.3) : null) || ZONES[2];
   const at = hitPt || e.center;
   if (opt.slow) e.slowT = 3;
@@ -2676,7 +3193,7 @@ function killEnemy(e, dir, how = {}) {
   scene.remove(e.g);
   sfx.bigSplat(e.center); flash(e.center, e.gooCol.getHex(), 15, 0.5, 7);
   slowmo = how.headless || how.split ? 0.35 : 0.22;
-  ST.kills++;
+  ST.kills++; onKill(e);
   dropOrbs(e.center, e.boss ? 20 : e.type === 'knight' ? 6 : 4);
   if (e.boss) { slowmo = 0.8; bossDown(e); }
   pulseAll(0.8, 80);
@@ -2685,6 +3202,8 @@ function damagePlayer(dmg, from, attackerId) {
   if (ST.dead > 0) return;
   if (inSafeZone()) return;   // nobody can hurt you while you're at the computer
   if (ST.relics.hide) dmg *= 0.7;
+  if (ST.skinT > 0) dmg *= 0.4;                                     // Stone Skin
+  if (ST.bubbleT > 0) { dmg *= 0.25; sparks(head, 0x9fdcff, 8, 2); }   // Bubble Shield soaks most of it
   if (ST.shieldUp && from && flankT <= 0 && dmg > 3) { flankT = 4; banner('That got past your shield! It only blocks the front.', '#ffcf6a', 2); }
   ST.hp -= dmg;
   hurtT = 0.5; sfx.hurt(); pulseAll(1, 120);
@@ -2744,11 +3263,11 @@ function updateEnemies(dt, t) {
         if (zz && Math.hypot(x - zz.x, z - zz.z) < 16) continue;   // not inside a boss circle
         if (forestAt(x, z)) {   // forest creatures: bark knights and leafy witches
           const kn = Math.random() < 0.5;
-          makeEnemy(kn ? 'knight' : 'mage', x, z, { goo: 0x9dff4a, nature: true, hpMult: 1.4, diff: 2, name: kn ? 'Thorn Knight' : 'Moss Witch' });
+          spawnFoe(kn ? 'knight' : 'mage', x, z, { goo: 0x9dff4a, nature: true, hpMult: 1.4, diff: 2, name: kn ? 'Thorn Knight' : 'Moss Witch' });
           break;
         }
         const type = zz ? zz.foes[(Math.random() * zz.foes.length) | 0] : Math.random() < 0.55 ? 'knight' : 'mage';
-        makeEnemy(type, x, z, zz ? { goo: zz.goo, hpMult: 1 + zz.diff * 0.3, diff: zz.diff } : {});
+        spawnFoe(type, x, z, zz ? { goo: zz.goo, hpMult: 1 + zz.diff * 0.3, diff: zz.diff } : {});
         break;
       }
     }
@@ -2924,6 +3443,7 @@ function reflect(p) {
   sfx.clang(p.pos); sparks(p.pos, 0xffe08a, 25, 3); flashSprite(p.pos, 0xffe08a, 1.2, 0.2); ringFx(p.pos.clone(), 0xffe08a, 0.8, 0.25, p.vel.clone().normalize());
 }
 function impact(p) {
+  if (p.onBoom) { hitFx(p); p.onBoom(p); return; }   // new spells say for themselves what happens when they hit
   if (p.kind === 'fireball') {
     const pw = p.owner === 'player' ? (p.dmg || 26) / 26 : 1;   // rune rarity: bigger, stronger blast
     const rad = (ST.relics.ember && p.owner === 'player' ? 4.6 : 3.2) * Math.sqrt(pw);
@@ -2956,6 +3476,8 @@ function updateProjs(dt) {
   for (let i = projs.length - 1; i >= 0; i--) {
     const p = projs[i];
     p.life -= dt;
+    if (p.grav) p.vel.y -= p.grav * dt;   // acid globs arc down
+    if (p.home) homeProj(p, dt);          // magic missiles steer toward enemies
     p.pos.addScaledVector(p.vel, dt);
     if (p.model) {   // point along the flight path and spin; the fire flickers
       p.mesh.lookAt(tmp.copy(p.pos).add(p.vel)); p.model.rotation.z += dt * (p.kind === 'fireball' ? 9 : 5);
@@ -2975,7 +3497,7 @@ function updateProjs(dt) {
         const z = hitZone(e, p.pos, p.r);
         if (z) {
           const hp = p.pos.clone();
-          if (p.kind === 'fireball') impact(p);
+          if (p.kind === 'fireball' || p.onBoom) impact(p);
           damageEnemy(e, p.kind === 'fireball' ? 26 * (ST.relics.ember ? 1.4 : 1) : p.dmg, hp, tmp.copy(p.vel).normalize(), { slow: p.kind === 'frost', zone: z });
           if (p.kind === 'frost') sparks(hp, 0xbfefff, 20, 3);
           done = true; break;
@@ -2984,7 +3506,7 @@ function updateProjs(dt) {
       // my shots stop on other players' bodies (their game decides the damage, so it matches what they saw)
       if (!done) for (const t of remoteTargets()) {
         if (p.pos.distanceTo(t.head) < 0.22 + p.r || p.pos.distanceTo(t.body) < 0.32 + p.r) {
-          if (p.kind === 'fireball') impact(p); else sparks(p.pos, p.color, 14, 2.5);
+          if (p.kind === 'fireball' || p.onBoom) impact(p); else sparks(p.pos, p.color, 14, 2.5);
           poofHit(p.pos, t.p.fur); done = true; break;
         }
       }
@@ -2998,6 +3520,7 @@ function updateProjs(dt) {
       } else {
         if (dSwing > 0 && p.pos.distanceTo(head) < 1.8) parried = true;
       }
+      if (!parried && ST.bubbleT > 0 && p.pos.distanceTo(head) < 1.25) parried = true;   // bounced off the bubble
       if (!parried && ST.shieldUp && p.pos.distanceTo(head) < 1.0 && shieldBlocks(p.vel.lengthSq() > 0.01 ? _shB.copy(p.pos).addScaledVector(p.vel, -0.2) : p.pos)) parried = true;
       if (parried) { reflect(p); continue; }
       tmp.copy(head).y -= 0.45;
@@ -3022,8 +3545,14 @@ function cast(spell, origin, dir, cdHolder) {
   if ((CDS[spell] || 0) > 0) { if (notReadyT <= 0) { sfx.empty(); notReadyT = 0.35; } return; }   // this spell is still recharging
   const S = SPELLS[spell], pw = runePower(spell);   // rarer rune = more damage, bigger, further
   if (ST.mana < S.mana) { sfx.empty(); cdHolder.cd = 0.2; return; }
-  ST.mana -= S.mana; CDS[spell] = spellCd(spell);
+  ST.mana -= S.mana; CDS[spell] = spellCd(spell); addStat('casts');
   cdHolder.cd = 0.25;   // tiny pause so one button press can't fire two spells at once
+  if (SPELLS2[spell]) {   // round 27 spells: aimed ones land where you point, the rest start at your hand
+    castFx(spell, origin, dir);
+    const S2 = SPELLS2[spell], at = S2.aim ? aimGround(origin, dir, S2.aim) : origin.clone();
+    netCast(spell, at, dir); S2.fn(at, dir.clone(), pw, 'player');
+    return;
+  }
   if (spell !== 'lightning' && spell !== 'wall' && spell !== 'vines' && spell !== 'meteor') netCast(spell, spell === 'blink' ? head : origin, dir);
   castFx(spell, origin, dir);
   if (spell === 'boulder') { castBoulder(origin, dir, pw, 'player'); return; }
@@ -3441,7 +3970,532 @@ function updateMeteors(dt) {
     METEORS.splice(i, 1);
   }
 }
-function updateNewSpells(dt) { updateBoulders(dt); updateVines(dt); updateHeal(dt); updateMeteors(dt); }
+function updateNewSpells(dt) { updateBoulders(dt); updateVines(dt); updateHeal(dt); updateMeteors(dt); updateSpells2(dt); }
+
+// ================================================================= ROUND 27: 15 MORE SPELLS
+// Every one is built from simple "effects": things that live for a while, update each frame, then clean themselves up.
+const EFX = [];
+function addSpellFx(o) { const f = Object.assign({ t: 0, objs: [] }, o); EFX.push(f); return f; }
+function killFx(f) {
+  for (const o of f.objs) { scene.remove(o); o.traverse(x => { if (x.geometry && !x.isSprite && !x.geometry.userData.shared) x.geometry.dispose(); if (x.material && !x.material.userData.shared) x.material.dispose(); }); }
+  f.end?.(f);
+}
+function updateSpells2(dt) {
+  for (let i = EFX.length - 1; i >= 0; i--) { const f = EFX[i]; f.t += dt; if (f.tick(dt, f) === false || f.t >= f.life) { killFx(f); EFX.splice(i, 1); } }
+  updateBuffs(dt);
+}
+const shared = m => { m.userData.shared = true; return m; };
+const ICE_MAT = shared(new THREE.MeshStandardMaterial({ color: 0xcff4ff, emissive: 0x3a90c8, emissiveIntensity: 0.55, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.88, flatShading: true }));
+const ICE_GEO = shared(new THREE.ConeGeometry(0.28, 1.7, 6).translate(0, 0.85, 0));
+const flatDir = d => { const f = new V3(d.x, 0, d.z); if (f.lengthSq() < 1e-4) camera.getWorldDirection(f).setY(0); return f.normalize(); };
+const onGround = p => p.setY(groundH(p.x, p.z));
+// hurt other players nearby (their game takes the damage)
+function hurtRemotes(p, r, dmg) { for (const t of remoteTargets()) if (t.body.distanceTo(p) < r) hitRemote(t.p, dmg, t.body); }
+function foesNear(p, r, flat) {
+  return enemies.filter(e => e.alive && (flat ? Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < r + 0.35 * e.s && Math.abs(e.pos.y - p.y) < 2.5 : e.center.distanceTo(p) < r + 0.5 * e.s));
+}
+const UPV = new V3(0, 1, 0);
+
+// ---- ACID SPIT + LAVA POOL: a puddle that hurts whatever stands in it
+function makeSpellPool(p, rad, life, kind, dps, owner) {
+  const lava = kind === 'lava', g = new THREE.Group(); g.position.set(p.x, groundH(p.x, p.z) + 0.05, p.z); scene.add(g);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(rad, 40), new THREE.MeshBasicMaterial({ color: lava ? 0xff4a10 : 0x6fd42a, transparent: true, opacity: 0.8, depthWrite: false }));
+  const rim = new THREE.Mesh(new THREE.RingGeometry(rad * 0.82, rad * 1.06, 40), new THREE.MeshBasicMaterial({ color: lava ? 0xffd060 : 0xd8ff8a, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const crust = lava ? new THREE.Mesh(new THREE.CircleGeometry(rad * 0.6, 7), new THREE.MeshBasicMaterial({ color: 0x3a1a0a, transparent: true, opacity: 0.55, depthWrite: false })) : null;
+  for (const m of [disc, rim, crust]) if (m) { m.rotation.x = -Math.PI / 2; g.add(m); }
+  rim.position.y = 0.01; if (crust) { crust.position.y = 0.015; crust.rotation.z = MR(0, 6); }
+  const light = lava ? flash(g.position.clone().setY(g.position.y + 0.6), 0xff5a1a, 6, life, rad * 3) : null;
+  (lava ? sfx.fire : sfx.squish)(g.position);
+  addSpellFx({ life, objs: [g], acc: 0, tick(dt, f) {
+    const fade = Math.max(0, Math.min(1, (life - f.t) / 0.6, f.t / 0.15));
+    disc.material.opacity = 0.8 * fade; rim.material.opacity = 0.6 * fade * (0.7 + 0.3 * Math.sin(time * 6)); if (crust) { crust.material.opacity = 0.55 * fade; crust.rotation.z += dt * 0.2; }
+    if (light) light.t = fade > 0.05 ? 99 : 0.01;
+    if (Math.random() < dt * 14) {   // bubbles popping
+      const a = MR(0, 6.28), r = rad * Math.sqrt(Math.random());
+      puff(GLOW, { p: tmp.set(g.position.x + Math.cos(a) * r, g.position.y + 0.05, g.position.z + Math.sin(a) * r), v: tmp2.set(0, MR(0.4, 1.2), 0), life: 0.5, size: MR(0.08, 0.2), size2: 0, color: lava ? (Math.random() < 0.5 ? 0xffd060 : 0xff6a1a) : 0xb8ff6a });
+    }
+    if (lava && Math.random() < dt * 5) puff(SMOKE, { p: tmp.copy(g.position).add(tmp2.set(MR(-rad, rad) * 0.6, 0.2, MR(-rad, rad) * 0.6)), v: tmp2.set(0, MR(0.6, 1.2), 0), life: 1.4, size: 0.3, size2: 1.1, color: 0x4a3a30, alpha: 0.35 });
+    if (owner !== 'player') return;
+    if ((f.acc += dt) < 0.5) return; f.acc = 0;
+    for (const e of foesNear(g.position, rad, true)) { damageEnemy(e, dps * 0.5, e.center.clone(), UPV, { pierce: true }); if (!lava) e.slowT = Math.max(e.slowT || 0, 1.5); }
+    hurtRemotes(tmp3.copy(g.position).setY(g.position.y + 0.7), rad, dps * 0.5);
+  } });
+}
+function castAcid(o, d, pw, owner, from) {
+  spawnProj({ pos: o.clone(), vel: d.clone().multiplyScalar(17).add(tmp.set(0, 1.5, 0)), r: 0.11, owner, kind: 'acid', dmg: owner === 'player' ? 10 * pw : 8, color: 0x8aff3a, life: 3, from, grav: 6,
+    onBoom: p => makeSpellPool(p.pos.clone(), 1.6 * Math.sqrt(pw), 4, 'acid', 10 * pw, owner) });
+  sfx.squish(o);
+}
+function castLava(tgt, d, pw, owner) {
+  makeSpellPool(tgt, 2.8 * Math.sqrt(pw), 5, 'lava', 16 * pw, owner);
+  boomFx(tgt.clone().setY(tgt.y + 0.3), 0xff6a1a, 1.5); smokeBurst(tgt, 10, 0x3a2a20, 0.8, 0.6, 1.4);
+}
+
+// ---- THUNDER CLAP + EARTHQUAKE + FROST NOVA: blasts all around you
+function selfSpot(o, owner) { return owner === 'player' ? onGround(head.clone()) : onGround(o.clone()); }
+function castThunder(o, d, pw, owner) {
+  const at = selfSpot(o, owner), rad = 5.5 * Math.sqrt(pw), mid = at.clone().setY(at.y + 1);
+  ringFx(at.clone().setY(at.y + 0.1), 0xfff3a0, rad, 0.5); ringFx(mid, 0xffffff, rad * 0.6, 0.3); boomFx(mid, 0xfff3a0, 1.6);
+  flash(mid, 0xfff6c0, 14, 0.3, rad * 3); sfx.zap(mid); sfx.boom(mid); pulseAll(0.9, 160);
+  for (let k = 0; k < 5; k++) { const a = k / 5 * 6.28 + MR(0, 1), r = rad * MR(0.4, 0.9); const g = onGround(new V3(at.x + Math.cos(a) * r, 0, at.z + Math.sin(a) * r)); boltFx([g.clone().setY(g.y + 14), g.clone().add(tmp.set(MR(-1, 1), 6, MR(-1, 1))), g]); sparks(g, 0xfff3a0, 10, 4); }
+  if (owner !== 'player') return;
+  for (const e of foesNear(mid, rad)) {
+    damageEnemy(e, 20 * pw, e.center.clone(), tmp.copy(e.center).sub(mid).normalize(), { pierce: true });
+    e.kb.addScaledVector(tmp.copy(e.pos).sub(at).setY(0).normalize(), 11); e.vel.y = 5;
+  }
+  hurtRemotes(mid, rad, 18 * pw);
+}
+function castQuake(o, d, pw, owner) {
+  const at = selfSpot(o, owner), rad = 9 * Math.sqrt(pw);
+  ringFx(at.clone().setY(at.y + 0.1), 0xb08a5a, rad, 0.7); ringFx(at.clone().setY(at.y + 0.12), 0x5a4a3a, rad * 0.6, 0.5);
+  smokeBurst(at, 20, 0x8a7a66, rad * 0.25, 1, 2); sfx.boom(at); setTimeout(() => sfx.boom(at), 120); setTimeout(() => sfx.boom(at), 260);
+  for (let n = 0; n < 40; n++) { const a = MR(0, 6.28), r = MR(0.5, rad); emit(gooPool, onGround(new V3(at.x + Math.cos(a) * r, 0, at.z + Math.sin(a) * r)), tmp.set(MR(-1, 1), MR(4, 8), MR(-1, 1)), 1.2, MR(0.06, 0.16), n % 3 ? 0x7a6a56 : 0x4a3a2a, 1); }
+  // the ground cracks open in lines going out from you
+  const g = new THREE.Group(); g.position.copy(at).y += 0.06; scene.add(g);
+  const crackMat = new THREE.MeshBasicMaterial({ color: 0x1a120a, transparent: true, opacity: 0.85, depthWrite: false });
+  for (let k = 0; k < 9; k++) { const len = rad * MR(0.5, 0.95), m = new THREE.Mesh(new THREE.PlaneGeometry(0.18, len).translate(0, len / 2, 0), crackMat); m.rotation.set(-Math.PI / 2, 0, k / 9 * 6.28 + MR(-0.2, 0.2)); g.add(m); }
+  addSpellFx({ life: 2.5, objs: [g], tick(dt, f) { crackMat.opacity = 0.85 * Math.min(1, (f.life - f.t) / 0.8); } });
+  const dme = head.distanceTo(at); if (dme < 20) pulseAll(Math.max(0.3, 1 - dme / 20), 300);
+  if (owner !== 'player') return;
+  for (const e of foesNear(at, rad, true)) {
+    damageEnemy(e, 15 * pw, e.center.clone(), UPV, { pierce: true });
+    e.vel.y = 7 + MR(0, 2); e.slowT = Math.max(e.slowT || 0, 3); e.kb.addScaledVector(tmp.copy(e.pos).sub(at).setY(0).normalize(), 4);
+  }
+  hurtRemotes(at.clone().setY(at.y + 0.6), rad, 14 * pw);
+}
+function castNova(o, d, pw, owner) {
+  const at = selfSpot(o, owner), rad = 7 * Math.sqrt(pw), mid = at.clone().setY(at.y + 1);
+  ringFx(at.clone().setY(at.y + 0.1), 0x9fe6ff, rad, 0.6); ringFx(mid, 0xffffff, rad * 0.5, 0.35); glowBurst(mid, 0xcff4ff, 40, 7, 0.6, 0.08);
+  sfx.frost(mid); sfx.shatter(mid); flash(mid, 0x9fe6ff, 10, 0.3, rad * 2);
+  for (let n = 0; n < 30; n++) { const a = n / 30 * 6.28; emit(sparkPool, mid, tmp.set(Math.cos(a) * 9, MR(-0.5, 1.5), Math.sin(a) * 9), 0.6, MR(0.04, 0.08), 0xe8fbff, 0); }
+  if (owner !== 'player') return;
+  const hold = 2.5 * pw;
+  for (const e of foesNear(mid, rad)) {
+    damageEnemy(e, 8 * pw, e.center.clone(), UPV, { pierce: true, slow: true });
+    e.rootT = Math.max(e.rootT || 0, hold); e.slowT = Math.max(e.slowT || 0, hold + 1.5);
+    // a block of ice around them while they're frozen
+    const ice = new THREE.Mesh(new THREE.BoxGeometry(1.1 * e.s, 2.1 * e.s, 1.1 * e.s).translate(0, 1.05 * e.s, 0), ICE_MAT); ice.position.copy(e.pos); ice.rotation.y = MR(0, 1); scene.add(ice);
+    addSpellFx({ life: hold, objs: [ice], tick(dt, f) { ice.position.copy(e.pos); ice.scale.y = Math.min(1, f.t / 0.15); if (!e.alive) return false; } , end() { sparks(e.center, 0xcff4ff, 14, 3); } });
+  }
+  hurtRemotes(mid, rad, 10 * pw);
+}
+
+// ---- ICE SPIKES: a row of spikes bursts out of the ground, one after another
+function castIceSpikes(o, d, pw, owner) {
+  const dir = flatDir(d), start = onGround(o.clone()), g = new THREE.Group(); scene.add(g);
+  const spikes = [], hit = new Set(), count = Math.round(9 + 2 * pw);
+  let n = 0;
+  addSpellFx({ life: 2.4, objs: [g], tick(dt, f) {
+    while (n < count && f.t > n * 0.055) {
+      const p = onGround(start.clone().addScaledVector(dir, 1.4 + n * 1.05)); n++;
+      if (insideAny(tmp.copy(p).setY(p.y + 0.6), 0.25)) { n = count; break; }   // stopped by a wall
+      for (let k = 0; k < 3; k++) {
+        const m = new THREE.Mesh(ICE_GEO, ICE_MAT); m.position.copy(p).add(tmp.set(MR(-0.35, 0.35), -0.1, MR(-0.35, 0.35)));
+        m.rotation.set(MR(-0.35, 0.35), MR(0, 6), MR(-0.35, 0.35)); const s = (k ? MR(0.5, 0.8) : 1.1) * (0.85 + 0.15 * pw); m.userData.s = s; m.scale.set(s, 0.01, s); g.add(m); spikes.push({ m, t0: f.t });
+      }
+      smokeBurst(p, 2, 0xe8fbff, 0.3, 0.3, 0.6); if (n % 2) sfx.shatter(p);
+      if (owner === 'player') {
+        for (const e of foesNear(p, 1.3, true)) { if (hit.has(e)) continue; hit.add(e); damageEnemy(e, 18 * pw, e.center.clone(), UPV, { pierce: true, slow: true }); e.vel.y = 5; }
+        hurtRemotes(tmp3.copy(p).setY(p.y + 0.8), 1.3, 16 * pw);
+      }
+    }
+    const out = Math.min(1, (f.life - f.t) / 0.4);
+    for (const s of spikes) { const k = Math.min(1, (f.t - s.t0) / 0.1); s.m.scale.y = Math.max(0.01, s.m.userData.s * k * out); }
+  } });
+}
+
+// ---- TORNADO: a spinning funnel that moves forward and throws enemies around
+function castTornado(o, d, pw, owner) {
+  const dir = flatDir(d), pos = onGround(o.clone().addScaledVector(dir, 1.6)), g = new THREE.Group(); g.position.copy(pos); scene.add(g);
+  const layers = [];
+  for (let k = 0; k < 3; k++) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(1.5 + k * 0.3, 0.2 + k * 0.12, 4.4 - k * 0.4, 18, 4, true), new THREE.MeshBasicMaterial({ color: k ? 0xc8d4da : 0xf4f8ff, transparent: true, opacity: 0.26 - k * 0.06, depthWrite: false, side: THREE.DoubleSide }));
+    m.position.y = (4.4 - k * 0.4) / 2; g.add(m); layers.push(m);
+  }
+  const tick = new Map(), size = 0.9 + 0.1 * pw;
+  sfx.gust(pos); tone(90, 1.5, 'sawtooth', 0.03, 0.4);
+  addSpellFx({ life: 3.5 + pw * 0.5, objs: [g], rem: 0, tick(dt, f) {
+    pos.addScaledVector(dir, 5 * dt); onGround(pos); g.position.copy(pos);
+    if (insideAny(tmp.copy(pos).setY(pos.y + 1.2), 0.4)) dir.multiplyScalar(-1);   // bounces off walls
+    layers.forEach((m, k) => m.rotation.y += dt * (9 + k * 4));
+    g.scale.setScalar(size * Math.max(0.01, Math.min(1, f.t / 0.3, (f.life - f.t) / 0.4)));
+    g.rotation.z = Math.sin(time * 4) * 0.06;
+    if (Math.random() < dt * 25) puff(SMOKE, { p: tmp.copy(pos).add(tmp2.set(MR(-1, 1), 0.2, MR(-1, 1))), v: tmp2.set(MR(-2, 2), MR(1, 3), MR(-2, 2)), life: 0.8, size: 0.3, size2: 1, color: 0xa89a86, alpha: 0.4, drag: 2 });
+    if (Math.random() < dt * 30) { const a = MR(0, 6.28), r = MR(0.4, 1.4), h = MR(0.3, 4); emit(sparkPool, tmp.set(pos.x + Math.cos(a) * r, pos.y + h, pos.z + Math.sin(a) * r), tmp2.set(-Math.sin(a) * 6, 2, Math.cos(a) * 6), 0.4, MR(0.03, 0.06), 0xffffff, 0); }
+    if (owner !== 'player') return;
+    for (const e of foesNear(pos, 2.4 * size, true)) {
+      tmp.copy(pos).sub(e.pos).setY(0); const dd = tmp.length() || 1; tmp.divideScalar(dd);
+      e.kb.addScaledVector(tmp, 10 * dt).addScaledVector(tmp2.set(-tmp.z, 0, tmp.x), 18 * dt);   // pulled in and spun around
+      e.vel.y = Math.max(e.vel.y, 4.5);
+      if ((tick.get(e) || 0) <= f.t) { tick.set(e, f.t + 0.4); damageEnemy(e, 7 * pw, e.center.clone(), UPV, { pierce: true }); }
+    }
+    if ((f.rem -= dt) <= 0) { f.rem = 0.5; hurtRemotes(tmp3.copy(pos).setY(pos.y + 1), 2.4, 7 * pw); }
+  } });
+}
+
+// ---- MAGIC MISSILES: 5 little darts that chase the closest enemy
+function castMissiles(o, d, pw, owner, from) {
+  for (let k = 0; k < 5; k++) setTimeout(() => {
+    const v = d.clone().add(tmp.set(MR(-0.35, 0.35), MR(-0.05, 0.4), MR(-0.35, 0.35))).normalize().multiplyScalar(15);
+    spawnProj({ pos: o.clone(), vel: v, r: 0.07, owner, kind: 'missile', dmg: owner === 'player' ? 9 * pw : 7, color: 0xd27aff, life: 3, home: owner === 'player', from });
+    tone(880 + k * 90, 0.06, 'square', 0.03);
+  }, k * 90);
+}
+function homeProj(p, dt) {
+  let best = null, bd = 24;
+  for (const e of enemies) { if (!e.alive) continue; tmp.copy(e.center).sub(p.pos); const dd = tmp.length(); if (dd < bd && tmp.dot(p.vel) > 0) { bd = dd; best = e.center; } }
+  for (const t of remoteTargets()) { tmp.copy(t.body).sub(p.pos); const dd = tmp.length(); if (dd < bd && tmp.dot(p.vel) > 0) { bd = dd; best = t.body; } }
+  if (!best) return;
+  tmp.copy(best).sub(p.pos).normalize().multiplyScalar(p.vel.length());
+  p.vel.lerp(tmp, Math.min(1, dt * 5));
+}
+
+// ---- ARCANE BEAM: an instant laser through everything in a line
+function castBeam(o, d, pw, owner) {
+  const len = rayWorld(o, d, 35, 0.3), end = o.clone().addScaledVector(d, len), g = new THREE.Group(); g.position.copy(o); scene.add(g);
+  const mk = (r, col, op) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, len / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending })); g.add(m); return m; };
+  const core = mk(0.04 * (0.8 + 0.2 * pw), 0xffffff, 1), outer = mk(0.13 * (0.8 + 0.2 * pw), 0xff7ad8, 0.6);
+  g.lookAt(end);
+  sparks(end, 0xff7ad8, 20, 4); flashSprite(end, 0xff9ae0, 1.2, 0.2); flash(o, 0xff7ad8, 8, 0.25, 8);
+  tone(1200, 0.25, 'sawtooth', 0.05, 0.3); sfx.zap(o);
+  addSpellFx({ life: 0.45, objs: [g], tick(dt, f) { const k = 1 - f.t / f.life; core.material.opacity = k; outer.material.opacity = 0.6 * k; outer.scale.set(1 + f.t * 3, 1 + f.t * 3, 1); } });
+  if (owner !== 'player') return;
+  for (const e of enemies) if (e.alive && segDist(e.center, o, end) < 0.45 + 0.45 * e.s) { damageEnemy(e, 32 * pw, e.center.clone(), d, { pierce: true }); sparks(e.center, 0xff7ad8, 14, 3); }
+  for (const t of remoteTargets()) if (segDist(t.body, o, end) < 0.5) hitRemote(t.p, 28 * pw, t.body);
+}
+
+// ---- GRAVITY WELL: a little black hole pulls enemies in, then pops
+function castGravity(tgt, d, pw, owner) {
+  const c = tgt.clone().setY(tgt.y + 1.3), g = new THREE.Group(); g.position.copy(c); scene.add(g);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.35, 20, 14), new THREE.MeshBasicMaterial({ color: 0x0a0010 }));
+  const halo = glowSprite(0x8a4aff, 3, 0.8);
+  const disk = new THREE.Mesh(new THREE.RingGeometry(0.45, 1.6, 40), new THREE.MeshBasicMaterial({ color: 0xb07aff, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  disk.rotation.x = -Math.PI / 2 + 0.35; g.add(ball, halo, disk);
+  const rad = 9 * Math.sqrt(pw), life = 3;
+  tone(70, life, 'sine', 0.06, 0.2);
+  addSpellFx({ life, objs: [g], rem: 0, tick(dt, f) {
+    const k = Math.min(1, f.t / 0.3); g.scale.setScalar(k * (1 + 0.06 * Math.sin(time * 30)));
+    disk.rotation.z += dt * 5;
+    if (Math.random() < dt * 40) { const a = MR(0, 6.28), r = MR(2, rad * 0.6); const p = tmp.set(c.x + Math.cos(a) * r, c.y + MR(-1, 1.5), c.z + Math.sin(a) * r); emit(sparkPool, p, tmp2.copy(c).sub(p).multiplyScalar(2), 0.45, MR(0.03, 0.06), Math.random() < 0.5 ? 0xb07aff : 0xffffff, 0); }
+    if (owner !== 'player') return;
+    for (const e of foesNear(c, rad)) { tmp.copy(c).sub(e.center); const dd = Math.max(0.5, tmp.length()); e.kb.addScaledVector(tmp.setY(0).normalize(), Math.min(30, 60 / dd) * dt); if (dd < 3) e.vel.y = Math.max(e.vel.y, 1.5); }
+  }, end() {
+    boomFx(c, 0x8a4aff, 4 * Math.sqrt(pw)); ringFx(c, 0xffffff, 4, 0.4); sfx.boom(c); flash(c, 0xb07aff, 12, 0.3, 10);
+    if (owner !== 'player') return;
+    for (const e of foesNear(c, 4 * Math.sqrt(pw))) { damageEnemy(e, 30 * pw, e.center.clone(), tmp.copy(e.center).sub(c).normalize(), { pierce: true }); e.kb.addScaledVector(tmp.copy(e.center).sub(c).setY(0).normalize(), 7); e.vel.y = 5; }
+    hurtRemotes(c, 4 * Math.sqrt(pw), 25 * pw);
+  } });
+}
+
+// ---- STAR FALL: shooting stars rain down where you point
+function castStarfall(tgt, d, pw, owner) {
+  const area = 4.5 * Math.sqrt(pw), count = Math.round(12 + 3 * pw), stars = [], g = new THREE.Group(); scene.add(g);
+  const mark = new THREE.Mesh(new THREE.RingGeometry(area * 0.94, area, 48), new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+  mark.rotation.x = -Math.PI / 2; mark.position.copy(tgt).y += 0.06; g.add(mark);
+  let made = 0;
+  addSpellFx({ life: 3.2, objs: [g], tick(dt, f) {
+    mark.material.opacity = 0.6 * Math.min(1, (f.life - f.t) / 0.5);
+    while (made < count && f.t > 0.25 + made * (2 / count)) {
+      made++;
+      const a = MR(0, 6.28), r = area * Math.sqrt(Math.random()), land = onGround(new V3(tgt.x + Math.cos(a) * r, 0, tgt.z + Math.sin(a) * r));
+      const from = land.clone().add(tmp.set(MR(-6, 6), 22, MR(-6, 6)));
+      const s = glowSprite(0xffe27a, 1.1, 1); s.position.copy(from); g.add(s);
+      stars.push({ s, from, land, k: 0 });
+    }
+    for (let i = stars.length - 1; i >= 0; i--) {
+      const st = stars[i]; st.k += dt / 0.55;
+      st.s.position.lerpVectors(st.from, st.land, Math.min(1, st.k));
+      puff(GLOW, { p: st.s.position, v: tmp.set(0, 0, 0), life: 0.3, size: 0.35, size2: 0, color: Math.random() < 0.5 ? 0xffe27a : 0xffffff });
+      if (st.k < 1) continue;
+      boomFx(st.land.clone().setY(st.land.y + 0.3), 0xffe27a, 1.4); sparks(st.land, 0xfff3c0, 12, 4); if (i % 2) sfx.boom(st.land);
+      if (owner === 'player') {
+        for (const e of foesNear(st.land, 1.8)) damageEnemy(e, 12 * pw, e.center.clone(), UPV, { pierce: true });
+        hurtRemotes(tmp3.copy(st.land).setY(st.land.y + 0.8), 1.8, 10 * pw);
+      }
+      g.remove(st.s); st.s.material.dispose(); stars.splice(i, 1);
+    }
+  } });
+}
+
+// ---- GRAPPLE HOOK: a rope shoots out and yanks you to where it hits
+function ropeFx(a, b, life) {
+  const g = new THREE.Group(); g.position.copy(a); scene.add(g);
+  const len = a.distanceTo(b), rope = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, len, 6, 1, true).rotateX(Math.PI / 2).translate(0, 0, len / 2), new THREE.MeshStandardMaterial({ color: 0xc8a070, roughness: 0.9 }));
+  const hook = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 6).rotateX(Math.PI / 2).translate(0, 0, len), new THREE.MeshStandardMaterial({ color: 0x9aa2aa, metalness: 0.8, roughness: 0.3 }));
+  g.add(rope, hook); g.lookAt(b);
+  addSpellFx({ life, objs: [g], tick(dt, f) { g.scale.z = Math.min(1, f.t / 0.08); } });
+}
+function castGrapple(o, d, pw, owner) {
+  const len = rayWorld(o, d, 30 + 5 * pw, 0.25);
+  if (owner !== 'player') { ropeFx(o, o.clone().addScaledVector(d, len), 0.35); return; }
+  if (len >= 30 + 5 * pw - 0.3) { ropeFx(o, o.clone().addScaledVector(d, 6), 0.2); banner('Nothing to hook onto there', '#d8b07a', 1.2); return; }
+  const end = o.clone().addScaledVector(d, len);
+  ropeFx(o, end, 0.35); sparks(end, 0xd8b07a, 10, 2.5); sfx.clang(end);
+  V.copy(end).sub(head).normalize().multiplyScalar(Math.min(20, 9 + len * 0.6)); V.y += 2.5;
+  hands.forEach(h => h.anchored = false); noGripT = 0.35; velHist.length = 0; wasAnchored = false;
+  pulseAll(0.6, 80);
+}
+
+// ---- BUFFS ON YOU: Mana Surge, Stone Skin, Bubble Shield
+const BUBBLE = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), new THREE.MeshBasicMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+BUBBLE.visible = false; scene.add(BUBBLE);
+function castSurge(o, d, pw, owner) {
+  glowBurst(o, 0x4aa8ff, 30, 2.5, 0.6, 0.07); ringFx(onGround((owner === 'player' ? head : o).clone()).setY(0.1 + groundH(o.x, o.z)), 0x4aa8ff, 1.6, 0.5);
+  if (owner !== 'player') return;
+  ST.surgeT = 3; ST.surgeRate = 60 * pw / 3;
+  banner(`Mana Surge! +${Math.round(60 * pw)} mana`, '#4aa8ff', 2); [392, 523, 659, 784].forEach((f, k) => setTimeout(() => tone(f, 0.2, 'sine', 0.07), k * 70));
+}
+function castStoneskin(o, d, pw, owner) {
+  const at = owner === 'player' ? head.clone().setY(head.y - 0.9) : o.clone();
+  smokeBurst(at, 10, 0x9a8a78, 0.6, 0.6, 1); ringFx(at, 0xb0a090, 1.4, 0.5); sfx.clang(at); sfx.boom(at);
+  if (owner !== 'player') return;
+  ST.skinT = 6 * pw; banner(`Stone Skin! You take way less damage for ${Math.round(ST.skinT)}s`, '#c8b8a0', 2.4);
+}
+function castBubble(o, d, pw, owner) {
+  const at = owner === 'player' ? head.clone() : o.clone();
+  glowBurst(at, 0x9fdcff, 24, 2, 0.5, 0.07); tone(660, 0.3, 'sine', 0.06, 1.6);
+  if (owner !== 'player') return;
+  ST.bubbleT = 5 * pw; banner('Bubble Shield! Shots bounce off you', '#9fdcff', 2);
+}
+function updateBuffs(dt) {
+  if (ST.surgeT > 0) { ST.surgeT -= dt; ST.mana = Math.min(ST.maxMana, ST.mana + ST.surgeRate * dt); if (Math.random() < dt * 20) emit(sparkPool, tmp.set(head.x + MR(-0.5, 0.5), head.y - 1.2, head.z + MR(-0.5, 0.5)), tmp2.set(0, MR(1, 2), 0), 0.8, MR(0.03, 0.05), 0x4aa8ff, -0.05); }
+  if (ST.skinT > 0) {
+    ST.skinT -= dt; if (ST.skinT <= 0) banner('Stone Skin wore off', '#b8acd9', 1.2);
+    if (Math.random() < dt * 6) emit(gooPool, tmp.set(head.x + MR(-0.4, 0.4), head.y - MR(0.4, 1.2), head.z + MR(-0.4, 0.4)), tmp2.set(MR(-0.5, 0.5), 0.5, MR(-0.5, 0.5)), 0.8, MR(0.02, 0.04), 0x9a8a78, 1);
+  }
+  BUBBLE.visible = ST.bubbleT > 0;
+  if (ST.bubbleT > 0) {
+    ST.bubbleT -= dt; BUBBLE.position.copy(head).y -= 0.35; BUBBLE.scale.setScalar(1.15 + 0.03 * Math.sin(time * 5));
+    BUBBLE.material.opacity = 0.13 * Math.min(1, ST.bubbleT / 0.5) * (isVR() ? 0.6 : 1);
+    if (ST.bubbleT <= 0) { banner('Bubble popped', '#b8acd9', 1.2); sparks(head, 0x9fdcff, 20, 3); }
+  }
+}
+
+// ================================================================= GRAB AND SWING CHOPPED-OFF PIECES (Josh's idea)
+// A knight's arm, leg, helmet or head lying around can be picked up with the grip button and swung like a club.
+// Works on monsters AND on other players (PvP). Let go mid-swing to throw it. It hits as hard as you swing.
+const _lbBox = new THREE.Box3(), _lbP = new V3(), _lbT = new V3(), _lbM = new V3(), _lbA = new V3(), _lbB = new V3();
+function nearDebris(p, r) {
+  let best = null, bd = r;
+  for (const d of debris) { const dd = d.obj.position.distanceTo(p); if (dd < bd) { bd = dd; best = d; } }
+  return best;
+}
+function grabLimb(h, d) {
+  debris.splice(debris.indexOf(d), 1);
+  const o = d.obj;
+  // measure the piece in its own frame, then hold it by its top end (the stump) pointing where your fingers point
+  o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.setScalar(1); o.updateMatrixWorld(true);
+  _lbBox.setFromObject(o);
+  const cx = (_lbBox.min.x + _lbBox.max.x) / 2, cz = (_lbBox.min.z + _lbBox.max.z) / 2, gy = _lbBox.max.y - 0.05;
+  h.hg.add(o); o.rotation.set(Math.PI / 2 - 0.35, 0, 0);
+  const grip = new V3(cx, gy, cz).applyEuler(o.rotation);
+  o.position.set(h.side === 'left' ? 0.033 : -0.033, 0, -0.045).sub(grip);
+  h.limbTipL = new V3(cx, _lbBox.min.y, cz).applyEuler(o.rotation).add(o.position);   // the far end, in hand space
+  h.limbGripL = o.position.clone().add(grip);
+  h.limb = o; h.limbColor = new THREE.Color(d.color); h.limbVel = new V3(); h.limbCd = new Map();
+  h.limbPrev = limbPts(h)[2].clone();
+  sfx.squish(h.world); pulse(h, 0.7, 60);
+  if (!ST.limbTip) { ST.limbTip = true; banner('Grabbed it! Swing it to bonk enemies and players, let go to throw it', '#9dffb0', 3); }
+}
+function limbPts(h) {   // grip, middle and tip of the held piece, in the world
+  h.hg.localToWorld(_lbP.copy(h.limbGripL)); h.hg.localToWorld(_lbT.copy(h.limbTipL));
+  _lbM.copy(_lbP).lerp(_lbT, 0.5);
+  return [_lbP, _lbM, _lbT];
+}
+function limbNear(pts, a, b) { return Math.min(segDist(pts[0], a, b), segDist(pts[1], a, b), segDist(pts[2], a, b)); }
+function swingLimb(h, dt) {
+  const pts = limbPts(h);
+  h.limbVel.copy(pts[2]).sub(h.limbPrev).divideScalar(Math.max(dt, 1e-3)); h.limbPrev.copy(pts[2]);   // speed of the far end
+  const sp = h.limbVel.length();
+  if (Math.random() < dt * 3) emit(gooPool, pts[0], _lbA.set(MR(-.2, .2), 0, MR(-.2, .2)), 1.2, MR(0.015, 0.03), h.limbColor, 1, true);   // still dripping goo
+  if (sp < 2.2) return;
+  const now = performance.now();
+  const dmg = clamp(sp * 5, 8, 34) * imbueMult();
+  for (const e of enemies) {
+    if (!e.alive || (h.limbCd.get(e) || 0) > now) continue;
+    _lbA.copy(e.pos).setY(e.pos.y + 0.4 * e.s); _lbB.copy(e.center).setY(e.center.y + 0.6 * e.s);
+    if (limbNear(pts, _lbA, _lbB) > 0.4 * e.s + 0.1) continue;
+    h.limbCd.set(e, now + 400);
+    const at = pts[2].clone(), dir = h.limbVel.clone().normalize();
+    damageEnemy(e, dmg, at, dir, { pierce: true, melee: true });
+    if (e.alive) e.kb.addScaledVector(dir.clone().setY(0).normalize(), Math.min(8, sp));
+    sfx.slap(at); sparks(at, h.limbColor, 14, 3); goo(at, h.limbColor, 20, dir, 3); pulse(h, 1, 70);
+  }
+  for (const t of remoteTargets()) {   // PvP: bonk other apes
+    if ((h.limbCd.get(t.p.id) || 0) > now) continue;
+    const dh = limbNear(pts, t.head, t.head), db = limbNear(pts, t.body, t.body);
+    if (dh < 0.26 || db < 0.36) { h.limbCd.set(t.p.id, now + 450); hitRemote(t.p, clamp(sp * 4, 8, 28) * (dh < 0.26 ? 1.3 : 1) * imbueMult(), dh < db ? t.head : t.body); pulse(h, 1, 70); }
+  }
+}
+function throwLimb(h) {
+  const o = h.limb; scene.attach(o);
+  const v = h.limbVel.clone().multiplyScalar(0.8); if (v.length() > 22) v.setLength(22);
+  const fast = v.length() > 4;
+  debris.push({ obj: o, v, av: new V3(MR(-10, 10), MR(-10, 10), MR(-10, 10)), life: 20, color: h.limbColor, drip: 0.5, landed: false, thrown: fast });
+  h.limb = null; if (fast) sfx.gust(o.position);
+}
+// loose knight pieces lying in the ARENA so PvP has clubs too (there are no monsters to chop there)
+function makeLoosePiece() {
+  const g = new THREE.Group(), leg = Math.random() < 0.5;
+  const col = [0x7dff3a, 0xe04aff, 0x3ad8ff, 0xffb13a][(Math.random() * 4) | 0];
+  const armor = new THREE.MeshStandardMaterial({ color: 0xc0c8d4, map: TEX.metalSmall, normalMap: NRM.metalSmall, roughness: 0.33, metalness: 0.45 });
+  const gm = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.7, roughness: 0.2 });
+  const box = (w, hh, d, m, y) => { const me = new THREE.Mesh(boxGeo(w, hh, d), m); me.position.y = y; g.add(me); };
+  if (leg) { box(0.22, 0.36, 0.24, armor, -0.18); box(0.22, 0.38, 0.24, armor, -0.62); const k = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), gm); k.position.set(0, -0.41, 0.02); g.add(k); }
+  else box(0.17, 0.66, 0.17, armor, -0.3);
+  const stump = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), gm); g.add(stump);   // glowing goo where it came off
+  shadowify(g);
+  return { g, col: new THREE.Color(col) };
+}
+let arenaLimbT = 0;
+function updateLimbs(dt) {
+  // thrown pieces hit whoever they fly into
+  for (const d of debris) {
+    if (!d.thrown) continue;
+    if (d.v.length() < 3) { d.thrown = false; continue; }
+    const p = d.obj.position;
+    for (const e of enemies) {
+      if (!e.alive || e.center.distanceTo(p) > 0.6 * e.s + 0.25) continue;
+      const dir = d.v.clone().normalize();
+      damageEnemy(e, 18, p.clone(), dir, { pierce: true, melee: true });
+      if (e.alive) e.kb.addScaledVector(dir.setY(0).normalize(), 6);
+      sfx.slap(p); sparks(p, d.color, 16, 3); d.v.multiplyScalar(-0.3); d.thrown = false; break;
+    }
+    if (d.thrown) for (const t of remoteTargets()) if (p.distanceTo(t.body) < 0.45 || p.distanceTo(t.head) < 0.3) { hitRemote(t.p, 14, t.body); d.v.multiplyScalar(-0.3); d.thrown = false; break; }
+  }
+  // keep a few loose pieces lying around the arena pit
+  if (WORLD === 'arena' && ST.playing) {
+    arenaLimbT -= dt;
+    if (arenaLimbT <= 0) {
+      arenaLimbT = 1.5;
+      if (debris.filter(d => d.arena).length < 8) {
+        const a = Math.random() * Math.PI * 2, r = MR(3, ARENA.r - 4), x = ARENA.x + Math.sin(a) * r, z = ARENA.z + Math.cos(a) * r;
+        const L = makeLoosePiece(); L.g.position.set(x, groundH(x, z) + 1.2, z); scene.add(L.g);
+        toDebris(L.g, new V3(0, -1, 0), L.col, 0);
+        const d = debris[debris.length - 1]; d.life = 90; d.arena = true;
+      }
+    }
+  }
+}
+// ================================================================= SECRET APE KING SPELLS
+// ---- VOID COLLAPSE: a red orb and a blue orb spin together and crash into one giant purple blast
+function orbPair(col, size) {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(size, 20, 14), new THREE.MeshBasicMaterial({ color: col })));
+  g.add(glowSprite(col, size * 9, 0.85));
+  return g;
+}
+function castVoid(o, d, pw, owner) {
+  const dir = d.clone().normalize(), right = new V3().crossVectors(dir, UPV).normalize(); if (right.lengthSq() < 0.01) right.set(1, 0, 0);
+  const c0 = o.clone().addScaledVector(dir, 0.7);
+  const red = orbPair(0xff2a3a, 0.12), blue = orbPair(0x2a6aff, 0.12), g = new THREE.Group(); g.add(red, blue); scene.add(g);
+  const ball = new THREE.Group(); ball.visible = false; scene.add(ball);
+  const R = 2.2 * Math.sqrt(pw), prevB = new V3();
+  const core = new THREE.Mesh(new THREE.SphereGeometry(R * 0.55, 28, 20), new THREE.MeshBasicMaterial({ color: 0x1a0028 }));
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(R, 28, 20), new THREE.MeshBasicMaterial({ color: 0xa04aff, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 1.1, 0.08, 8, 40), new THREE.MeshBasicMaterial({ color: 0xff8aff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+  ball.add(core, shell, ring, glowSprite(0xa04aff, R * 7, 0.7));
+  const light = flash(c0, 0xa04aff, 10, 99, 25);
+  const hit = new Set(); let fired = false;
+  tone(110, 0.9, 'sawtooth', 0.05, 4); tone(220, 0.9, 'sine', 0.05, 2);
+  addSpellFx({ life: 0.8 + 1.9, objs: [g, ball], rem: 0, tick(dt, f) {
+    if (f.t < 0.8) {   // charging: the two orbs circle in toward each other
+      const k = f.t / 0.8, rr = 0.8 * (1 - k * k), a = f.t * 14;
+      red.position.copy(c0).addScaledVector(right, Math.cos(a) * rr).addScaledVector(UPV, Math.sin(a) * rr * 0.5);
+      blue.position.copy(c0).addScaledVector(right, -Math.cos(a) * rr).addScaledVector(UPV, -Math.sin(a) * rr * 0.5);
+      red.scale.setScalar(1 + k); blue.scale.setScalar(1 + k);
+      light.l.position.copy(c0); light.t = 99;
+      if (Math.random() < dt * 40) { emit(sparkPool, red.position, tmp.set(MR(-1, 1), MR(-1, 1), MR(-1, 1)), 0.3, 0.04, 0xff4a5a, 0); emit(sparkPool, blue.position, tmp.set(MR(-1, 1), MR(-1, 1), MR(-1, 1)), 0.3, 0.04, 0x4a8aff, 0); }
+      if (owner === 'player' && Math.random() < dt * 30) pulseAll(0.3 * k, 20);
+      return;
+    }
+    if (!fired) {   // CRASH: they merge, and the purple blast takes off
+      fired = true; g.visible = false; ball.visible = true; ball.position.copy(c0);
+      boomFx(c0, 0xa04aff, 2.5); flashSprite(c0, 0xffffff, 3, 0.25); ringFx(c0.clone(), 0xff8aff, 3, 0.4, dir);
+      sfx.boom(c0); sfx.zap(c0); tone(70, 1.4, 'sawtooth', 0.08, 0.3); if (owner === 'player') pulseAll(1, 300);
+    }
+    const ft = f.t - 0.8;
+    prevB.copy(ball.position);
+    ball.position.copy(c0).addScaledVector(dir, R + ft * 38);
+    ball.scale.setScalar(Math.min(1, ft / 0.15) * (1 + 0.05 * Math.sin(time * 40)) * Math.min(1, (f.life - f.t) / 0.3));
+    ring.rotation.set(time * 3, time * 5, 0); light.l.position.copy(ball.position); light.t = f.t < f.life - 0.1 ? 99 : 0.01;
+    for (let n = 0; n < 6; n++) puff(GLOW, { p: tmp.copy(ball.position).add(tmp2.set(MR(-R, R), MR(-R, R), MR(-R, R))), v: tmp2.copy(dir).multiplyScalar(-4), life: 0.6, size: R * 0.6, size2: 0, color: n % 2 ? 0xa04aff : 0xff6aff });
+    if (Math.random() < dt * 20) smokeBurst(ball.position, 1, 0x2a1038, R * 0.5, 0.4, 1);
+    if (owner !== 'player') return;
+    // it erases whatever it touches: huge damage, straight through armor and walls
+    for (const e of enemies) {
+      if (!e.alive || hit.has(e) || segDist(e.center, prevB, ball.position) > R + 0.6 * e.s) continue;   // checks the whole stretch it moved this frame, so it can't skip past anyone
+      hit.add(e); damageEnemy(e, 120 * pw, e.center.clone(), dir, { pierce: true }); if (e.alive) { e.kb.addScaledVector(dir, 14); e.vel.y = 6; }
+    }
+    if ((f.rem -= dt) <= 0) { f.rem = 0.25; hurtRemotes(ball.position, R + 0.4, 60); }
+  }, end() { light.t = 0.01; } });
+}
+// ---- APE KING'S FIST: a giant golden fist punches down out of the sky
+const GOLD_MAT = shared(new THREE.MeshStandardMaterial({ color: 0xffd24a, emissive: 0xb07a10, emissiveIntensity: 0.7, metalness: 0.8, roughness: 0.25 }));
+function castApeFist(tgt, d, pw, owner) {
+  const rad = 6 * Math.sqrt(pw), size = 22;
+  const fist = makeHandModel(GOLD_MAT, GOLD_MAT); for (let i = 0; i < 12; i++) curlHand(fist, 1, 1, false);
+  const g = new THREE.Group(); g.add(fist); fist.rotation.x = -Math.PI / 2; fist.scale.setScalar(size); scene.add(g);
+  const glow = glowSprite(0xffd24a, 10, 0.6); g.add(glow);
+  const top = tgt.clone().setY(tgt.y + 40), land = tgt.clone().setY(tgt.y + 1.6);
+  const warn = new THREE.Mesh(new THREE.RingGeometry(rad * 0.9, rad, 56), new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
+  warn.rotation.x = -Math.PI / 2; warn.position.copy(tgt).y += 0.07; scene.add(warn);
+  const light = flash(top, 0xffd24a, 12, 99, 30);
+  let hitDone = false;
+  tone(160, 0.8, 'sawtooth', 0.05, 0.5);
+  addSpellFx({ life: 2.4, objs: [], tick(dt, f) {
+    const k = Math.min(1, f.t / 0.75);
+    g.position.lerpVectors(top, land, k * k * k); light.l.position.copy(g.position); light.t = f.t < f.life - 0.1 ? 99 : 0.01;
+    warn.material.opacity = 0.5 + 0.4 * Math.sin(f.t * 20);
+    if (k < 1) { if (Math.random() < dt * 30) puff(GLOW, { p: g.position, v: tmp.set(MR(-2, 2), 8, MR(-2, 2)), life: 0.5, size: 2, size2: 0, color: 0xffe27a }); return; }
+    if (!hitDone) {
+      hitDone = true;
+      boomFx(tgt.clone().setY(tgt.y + 1), 0xffd24a, rad); ringFx(tgt.clone().setY(tgt.y + 0.1), 0xffe27a, rad * 1.4, 0.7); smokeBurst(tgt, 30, 0x9a8a72, rad * 0.4, 1.4, 2.6);
+      sfx.boom(tgt); setTimeout(() => sfx.boom(tgt), 100); setTimeout(() => sfx.boom(tgt), 220);
+      for (let n = 0; n < 40; n++) emit(gooPool, tgt, tmp.set(MR(-8, 8), MR(5, 12), MR(-8, 8)), 1.4, MR(0.08, 0.18), n % 3 ? 0x7a6a56 : 0xffd24a, 1);
+      const dme = head.distanceTo(tgt); if (dme < 30) pulseAll(Math.max(0.3, 1 - dme / 30), 300);
+      if (owner === 'player') {
+        for (const e of foesNear(tgt, rad, true)) { damageEnemy(e, 90 * pw, e.center.clone(), UPV, { pierce: true }); if (e.alive) { e.vel.y = 10; e.kb.addScaledVector(tmp.copy(e.pos).sub(tgt).setY(0).normalize(), 8); } }
+        hurtRemotes(tgt.clone().setY(tgt.y + 0.8), rad, 50);
+      }
+    }
+    const fade = Math.max(0, (f.life - f.t) / 1.2);
+    g.position.y = land.y - (1 - Math.min(1, fade)) * 4;   // sinks back into the ground
+    warn.material.opacity = 0.6 * Math.min(1, fade);
+  }, end() { scene.remove(g); scene.remove(warn); warn.geometry.dispose(); warn.material.dispose(); light.t = 0.01; } });
+}
+// ---- ROYAL TIME STOP: everything around you freezes for 5 seconds (you keep moving)
+function castTimestop(o, d, pw, owner) {
+  const at = owner === 'player' ? head.clone() : o.clone(), rad = 25, hold = 5;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), new THREE.MeshBasicMaterial({ color: 0xc8b8ff, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }));
+  dome.position.copy(at); scene.add(dome);
+  ringFx(at.clone().setY(groundH(at.x, at.z) + 0.1), 0xc8b8ff, rad, 0.8); flashSprite(at, 0xffffff, 3, 0.3);
+  tone(1760, 0.4, 'sine', 0.06, 0.25); tone(880, 0.6, 'triangle', 0.05, 0.5);
+  const frozen = [];
+  if (owner === 'player') {
+    for (const e of enemies) if (e.alive && e.center.distanceTo(at) < rad) { e.rootT = Math.max(e.rootT || 0, hold); e.slowT = Math.max(e.slowT || 0, hold); e.atkT = Math.max(e.atkT || 0, hold); e.slamT = Math.max(e.slamT || 0, hold); e.teleT = Math.max(e.teleT || 0, hold); e.vel.set(0, 0, 0); e.kb.set(0, 0, 0); }
+    for (const p of projs) if (p.owner !== 'player' && p.pos.distanceTo(at) < rad) { frozen.push([p, p.vel.clone()]); p.vel.set(0, 0, 0); p.life += hold; }
+    banner('TIME STOP! Everything around you is frozen for 5 seconds', '#c8b8ff', 3);
+  }
+  let tick = 0;
+  addSpellFx({ life: hold, objs: [dome], tick(dt, f) {
+    dome.scale.setScalar(rad * Math.min(1, f.t / 0.4));
+    dome.material.opacity = 0.12 * Math.min(1, (f.life - f.t) / 0.5);
+    if ((tick -= dt) <= 0) { tick = 0.5; tone(f.t % 1 < 0.5 ? 1400 : 1000, 0.05, 'square', 0.03); }   // tick... tock...
+    for (const [p] of frozen) if (!p.dead) p.vel.set(0, 0, 0);
+  }, end() {
+    for (const [p, v] of frozen) if (!p.dead) p.vel.copy(v);
+    if (owner === 'player') banner('Time moves again', '#b8acd9', 1.2);
+  } });
+}
+
+const SPELLS2 = {
+  voidburst: { fn: castVoid }, apefist: { aim: 35, fn: castApeFist }, timestop: { fn: castTimestop },
+  acid: { fn: castAcid }, lava: { aim: 22, fn: castLava }, thunder: { fn: castThunder }, icespikes: { fn: castIceSpikes },
+  tornado: { fn: castTornado }, missiles: { fn: castMissiles }, nova: { fn: castNova }, beam: { fn: castBeam },
+  surge: { fn: castSurge }, stoneskin: { fn: castStoneskin }, bubble: { fn: castBubble }, gravity: { aim: 25, fn: castGravity },
+  grapple: { fn: castGrapple }, starfall: { aim: 30, fn: castStarfall }, quake: { fn: castQuake },
+};
 function blinkFx(pos) {
   ringFx(pos.clone().setY(topAt(pos.x, pos.z) + 0.05), 0x9dffcf, 1.6, 0.5);
   flashSprite(pos, 0x9dffcf, 2.2, 0.3);
@@ -3807,7 +4861,12 @@ function makeRemoteAvatar(fur, name) {
     const sword = makeSword(); sword.visible = false; hg.add(sword);
     const shield = makeShield(); shield.visible = false; hg.add(shield);
     const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.018), new THREE.MeshBasicMaterial({ color: 0xff7a1a })); gem.position.set(i === 0 ? -0.048 : 0.048, 0, 0.0); hg.add(gem);
-    return { hg, model, sword, shield, gem };
+    // a knight piece they're swinging at you (so you can see it coming)
+    const limb = new THREE.Group(); limb.visible = false; limb.rotation.x = Math.PI / 2 - 0.35; limb.position.set(0, -0.06, -0.06); hg.add(limb);
+    const la = new THREE.Mesh(boxGeo(0.17, 0.66, 0.17), new THREE.MeshStandardMaterial({ color: 0xc0c8d4, roughness: 0.35, metalness: 0.45 })); la.position.y = -0.35; limb.add(la);
+    const lg = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshStandardMaterial({ color: 0x7dff3a, emissive: 0x7dff3a, emissiveIntensity: 0.7 })); limb.add(lg);
+    limb.userData.goo = lg.material;
+    return { hg, model, sword, shield, gem, limb };
   });
   shadowify(root);
   return { root, fm, headG, bodyG, face2d, mouth, tongue, eyes, arms, hands: handsR, talkRing, tag: tagT, byaw: 0, blinkT: MR(1, 4) };
@@ -3820,6 +4879,7 @@ function updateRemote(p, dt) {
   p.wasDead = dead; A.root.visible = !dead;
   if (dead) return;
   if (A.tag.name !== p.name) { A.tag.name = p.name; A.tag.last = -1; }   // renamed at the computer
+  if ((s.cs || '') !== (A.cosKey ?? '')) wearCosmetics(A, typeof s.cs === 'string' ? s.cs.slice(0, 80) : '');   // what they're wearing
   drawTag(A.tag, (s.hp ?? 100) / (s.mh || 100));
   const k = Math.min(1, dt * 14);   // smooth between network updates
   tmp.fromArray(s.h); A.headG.position.lerp(tmp, k); p.head.copy(A.headG.position);
@@ -3834,6 +4894,7 @@ function updateRemote(p, dt) {
     curlHand(H.model, hs.ti, hs.gr, hs.fl);
     if (hs.wk && WEAPONS[hs.wk] && H.sword.userData.kind !== hs.wk) fillWeapon(H.sword, hs.wk);   // show the weapon they picked
     H.sword.visible = !!hs.sw; H.shield.visible = !!hs.sh; H.gem.material.color.setHex(hs.gc || 0xff7a1a);
+    H.limb.visible = !!hs.lb; if (hs.lb) { H.limb.userData.goo.color.setHex(hs.lb); H.limb.userData.goo.emissive.setHex(hs.lb); }
     H.hg.updateMatrixWorld(true);
     arm.sh.set(sx * 0.21, -0.29, 0.07); A.bodyG.localToWorld(arm.sh);
     arm.wr.set(0, 0, 0.09); H.hg.localToWorld(arm.wr);
@@ -3871,13 +4932,13 @@ function myState() {
     if (isVR()) {
       const h = handBySide(side);
       h.hg.getWorldPosition(_hp); h.hg.getWorldQuaternion(_q2);
-      hd.push({ p: _hp.toArray().map(r3), q: _q2.toArray().map(r3), ti: r3(h.trigVal), gr: r3(h.gripVal), fl: h.anchored, sw: h.sword.visible, wk: ST.weapon, sh: h.shield.visible, gc: SPELLS[h.spell].color });
+      hd.push({ p: _hp.toArray().map(r3), q: _q2.toArray().map(r3), ti: r3(h.trigVal), gr: r3(h.gripVal), fl: h.anchored, sw: h.sword.visible, wk: ST.weapon, sh: h.shield.visible, gc: SPELLS[h.spell].color, lb: h.limb ? h.limbColor.getHex() : 0 });
     } else {   // desktop: hands float in front of you
       _hp.set(side === 'left' ? -0.3 : 0.3, -0.35, -0.4).applyQuaternion(_hq).add(head);
       hd.push({ p: _hp.toArray().map(r3), q: _hq.toArray().map(r3), ti: 0, gr: side === 'right' ? 1 : 0.4, fl: false, sw: side === 'right', sh: side === 'left' && ST.shieldUp, gc: SPELLS[dSpell].color });
     }
   }
-  return { t: 's', h: head.toArray().map(r3), q: _hq.toArray().map(r3), hd, dead: ST.dead > 0, hp: Math.ceil(ST.hp), mh: ST.maxHp };
+  return { t: 's', h: head.toArray().map(r3), q: _hq.toArray().map(r3), hd, dead: ST.dead > 0, hp: Math.ceil(ST.hp), mh: ST.maxHp, cs: cosKey() };
 }
 const r3 = v => Math.round(v * 1000) / 1000;
 function netUpdate(dt) {
@@ -3925,6 +4986,7 @@ function remoteCast(from, m) {
   else if (m.s === 'vines') castVines(o, 1, 'remote');
   else if (m.s === 'meteor') castMeteor(o, 1, 'remote', from);
   else if (m.s === 'heal') healFx(o.clone().setY(o.y - 1));
+  else if (SPELLS2[m.s]) SPELLS2[m.s].fn(o, d, 1, 'remote', from);
 }
 // player-vs-player targets: head + body spheres of every other ape
 function remoteTargets() {
@@ -4161,6 +5223,7 @@ function pressKey(i) {
 // Only the code's fingerprint is stored here, and the unlock is saved only in that browser.
 const ownerCode = s => { let x = 5381; for (const ch of s) x = ((x * 33) ^ ch.charCodeAt(0)) >>> 0; return x === 2312490330; };
 function unlockAll(quiet) {
+  for (const s of OWNER_SPELLS) if (!ORDER.includes(s)) ORDER.push(s);   // the secret Ape King spells only exist for the owner
   for (const s of ORDER) ST.runes[s] = 4;
   for (const k of W_ORDER) ST.weapons[k] = true;
   try { localStorage.setItem('wildspell.owner', '1'); } catch (e) { }
@@ -4290,7 +5353,7 @@ function readVRInput() {
     if (!MENU.open) {
       if (trig && !h.prev.trig) h.wantCast = ST.equipped[R ? 0 : 1] || false;
       if (bb && !h.prev.b) h.wantCast = ST.equipped[R ? 2 : 3] || false;
-    }
+    } else if (trig && !h.prev.trig) h.menuClick = true;   // in the menu the trigger clicks what you point at
     if (a && !h.prev.a && !R) toggleMenu();   // X opens the menu (the Quest keeps the real menu button for itself)
 
     if (stick && !h.prev.stick && h.side === 'left' && NET.active) setMuted(!NET.muted);
@@ -4317,7 +5380,7 @@ function resolveBody(dt, anchored) {
     if (nrm.y > 0.5) grounded = true;
     const vn = V.dot(nrm); if (vn < 0) V.addScaledVector(nrm, -vn);
   }
-  if (grounded && !anchored) { const f = Math.exp(-7 * dt); V.x *= f; V.z *= f; }
+  if (grounded && !anchored) { const f = Math.exp(-(isVR() ? MOVE.groundDrag : 7) * dt); V.x *= f; V.z *= f; }
 }
 // ---- movement tuning (arm-swing locomotion)
 const MOVE = {
@@ -4325,7 +5388,10 @@ const MOVE = {
   jumpMult: 1.25,     // how much of your push speed you keep when you let go
   maxSpeed: 8.5,      // speed cap after a fling (m/s)
   minFling: 0.5,      // tiny pushes below this don't fling you
-  stick: 0.05,        // how far (m) a hand can lift off a surface before it lets go
+  stick: 0.05,        // how far (m) a hand can lift off a wall before it lets go
+  floorStick: 0.015,  // same, on the floor (smaller, so hands don't glue to the ground)
+  skimSpeed: 1.8,     // above this run speed, hands that touch the floor without pushing just skim along
+  groundDrag: 1.6,    // how fast you slow down sliding on the ground (was 7 = stopped almost instantly)
   maxStep: 0.3,       // biggest body move from hands in one frame (stops tracking glitches launching you)
 };
 const _c = new V3();
@@ -4346,7 +5412,8 @@ function vrBody(dt) {
     rigToWorld(h.local, h.world);
     if (noGripT > 0) { h.anchored = false; continue; }
     if (h.anchored) {
-      if (!insideAny(h.world, HAND_R + MOVE.stick)) { h.anchored = false; continue; }
+      // on the floor a hand lets go as soon as you lift it a little (so the swing back doesn't drag you); walls hold on a bit more
+      if (!insideAny(h.world, HAND_R + (h.onFloor ? MOVE.floorStick : MOVE.stick))) { h.anchored = false; continue; }
       _corr[h.i].copy(h.anchor).sub(h.world); held.push(h); n++;
     } else {
       // sweep from last frame's hand spot to this one, so fast swings can't pass through thin ledges
@@ -4358,8 +5425,16 @@ function vrBody(dt) {
         if (pushOut(tmp, HAND_R, nrm)) hit = true;
       }
       if (!steps) { tmp.copy(h.world); hit = pushOut(tmp, HAND_R, nrm); }
+      // running fast and the hand just taps the floor without pushing back? let it skim, so you keep your speed
+      if (hit && nrm.y > 0.6) {
+        const spd = Math.hypot(V.x, V.z);
+        if (spd > MOVE.skimSpeed) {
+          const hv = (tmp2.copy(h.world).sub(h.prevWorld).x * V.x + tmp2.z * V.z) / spd / Math.max(dt, 1e-3) + spd;   // hand speed over the ground, along your run (your body moves after this)
+          if (hv > 0.1 * spd) hit = false;   // only grab if the hand is pushing back at least as fast as you run
+        }
+      }
       if (hit) {
-        h.anchored = true; h.anchor.copy(tmp);
+        h.anchored = true; h.anchor.copy(tmp); h.onFloor = nrm.y > 0.6;
         _corr[h.i].copy(tmp).sub(h.world); held.push(h); n++;
         const sp = tmp2.copy(h.local).sub(h.prevLocal).length() / Math.max(dt, 1e-3) + V.length() * 0.3;
         if (sp > 1.0) { sfx.tap(h.world); if (sp > 3) smokeBurst(h.world, 2, 0xb8a888, 0.25, 0.3, 0.8); pulse(h, Math.min(1, 0.2 + sp * 0.12), 25); }
@@ -4419,6 +5494,21 @@ function desktopBody(dt) {
 
 // ---------------------------------------------------------------- combat (player side)
 const castDir = new V3(), castPos = new V3(), _wq = new THREE.Quaternion(), _aim = new V3();
+// the shield always faces OUT from your chest toward wherever your hand is, so you block by moving your arm
+// (like holding it up toward the attack), no matter how your wrist happens to be twisted
+const _sd = new V3(), _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _sp = new THREE.Quaternion(), _s0 = new V3();
+function aimShield(h) {
+  h.hg.updateWorldMatrix(true, false); h.hg.getWorldPosition(_sd);
+  _s0.copy(head); _s0.y -= 0.35;                       // about your chest
+  _sd.sub(_s0); _sd.y *= 0.6;                          // mostly level, tilting up/down a little with your arm
+  if (_sd.lengthSq() < 1e-4) return;
+  _sd.normalize();
+  _sm.lookAt(_s0.set(0, 0, 0), _sd, tmp3.set(0, 1, 0));   // a turn whose -z (the shield's face) points along _sd
+  _sq.setFromRotationMatrix(_sm);
+  h.hg.getWorldQuaternion(_sp).invert();
+  h.shield.quaternion.copy(_sp.multiply(_sq));
+  h.shield.position.set(0, 0, 0);
+}
 function vrCombat(dt) {
   updateImbue(dt); updateFly(dt);
   for (const h of hands) {
@@ -4426,12 +5516,19 @@ function vrCombat(dt) {
     h.cd -= dt; h.slapCd -= dt;
     h.gem.material.color.setHex(SPELLS[h.spell].color);
     const isR = h.side === 'right';
-    h.sword.visible = isR && h.gripHeld;
-    h.shield.visible = !isR && h.gripHeld;
-    if (!isR) ST.shieldUp = h.gripHeld;
+    // grab a chopped-off piece lying near your hand with the grip button: it becomes a club (let go to throw it)
+    if (h.gripHeld && !h.gripWas && !h.limb) { const d = nearDebris(h.world, 0.45); if (d) grabLimb(h, d); }
+    if (!h.gripHeld && h.limb) throwLimb(h);
+    h.gripWas = h.gripHeld;
+    if (h.limb) swingLimb(h, dt);
+    h.sword.visible = isR && h.gripHeld && !h.limb;
+    h.shield.visible = !isR && h.gripHeld && !h.limb;
+    if (!isR) ST.shieldUp = h.gripHeld && !h.limb;
+    if (h.shield.visible) aimShield(h);
     if (h.wantCast) {
       h.spell = h.wantCast; h.wantCast = false;
-      h.ctrl.getWorldQuaternion(_wq); castDir.set(0, 0, -1).applyQuaternion(_wq);
+      // aim along the hand's fingers (the visible hand turns with the controller grip), not the controller's tilted laser ray
+      h.hg.getWorldQuaternion(_wq); castDir.set(0, 0, -1).applyQuaternion(_wq);
       castPos.copy(h.world).addScaledVector(castDir, 0.12);
       cast(h.spell, castPos, castDir, h);
     }
@@ -4580,9 +5677,10 @@ function stepSetting(k, d) {
   const a = STEPS[k]; let i = a.reduce((bi, v, j) => Math.abs(v - SETTINGS[k]) < Math.abs(a[bi] - SETTINGS[k]) ? j : bi, 0);
   SETTINGS[k] = a[clamp(i + d, 0, a.length - 1)]; applySettings(); tone(660 + d * 120, 0.08, 'triangle', 0.06);
 }
-const MENU = { open: false, cv: document.createElement('canvas'), btns: [], hover: -1, tab: 'main', scroll: { main: 0, index: 0 }, max: { main: 0, index: 0 }, lt: 0 };
+const MENU = { open: false, cv: document.createElement('canvas'), btns: [], hover: -1, tab: 'main', scroll: { main: 0, index: 0, shop: 0 }, max: { main: 0, index: 0, shop: 0 }, lt: 0 };
 // how to get a rune you don't have yet (for the SPELL INDEX)
 function runeWhere(s) {
+  if (OWNER_SPELLS.includes(s)) return 'Secret spell of the Ape King';
   const r = REGIONS.find(r => r.rune === s);
   return r ? `Beat ${r.boss} (${r.name}) or find it in chests` : s === 'imbue' ? 'Chest on top of a ruin pillar, or any reward chest' : 'Random reward chests from bosses';
 }
@@ -4595,6 +5693,18 @@ MENU.cv.width = 1024; MENU.cv.height = 760;   // taller: room for the WEAPONS ro
 MENU.tex = new THREE.CanvasTexture(MENU.cv); MENU.tex.colorSpace = THREE.SRGBColorSpace;
 MENU.mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.59375), new THREE.MeshBasicMaterial({ map: MENU.tex, transparent: true, depthTest: false, fog: false }));
 MENU.mesh.renderOrder = 20; MENU.mesh.visible = false; scene.add(MENU.mesh);
+// the menu is depth-tested now, so your hands show up IN FRONT of it instead of hiding behind it
+MENU.mesh.material.depthTest = true; MENU.mesh.material.depthWrite = false;
+// laser pointers for the VR menu: point a hand at a button and pull the trigger
+MENU.lasers = [0, 1].map(() => {
+  // a thin glowing beam 1 m long pointing -z (stretched to reach the menu); thicker than a 1-pixel line so it's easy to see in the headset
+  const g = new THREE.CylinderGeometry(0.0025, 0.004, 1, 8, 1, true).rotateX(Math.PI / 2).translate(0, 0, -0.5);
+  const line = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.8, depthTest: false, fog: false }));
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.009, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, fog: false }));
+  line.renderOrder = dot.renderOrder = 22; line.visible = dot.visible = false; line.frustumCulled = false;
+  scene.add(line, dot); return { line, dot };
+});
+const _mq = new THREE.Quaternion(), _mo = new V3(), _md = new V3(), _mm = new THREE.Matrix4();
 el('gmenu').appendChild(MENU.cv);
 const F = (w, s) => `${w} ${s}px "Trebuchet MS",system-ui`;
 function drawMenu() {
@@ -4613,7 +5723,7 @@ function drawMenu() {
   label('MENU', 40, 62, '#efe4ff', F(900, 40));
   btn(948, 22, 54, 54, toggleMenu, (x, y) => { c.strokeStyle = '#fff'; c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(x + 17, y + 17); c.lineTo(x + 37, y + 37); c.moveTo(x + 37, y + 17); c.lineTo(x + 17, y + 37); c.stroke(); });
   // ---- tabs along the top
-  [['main', 'LOADOUT + SETTINGS', 200, 230], ['index', 'SPELL INDEX', 442, 180]].forEach(([t, name, x, w]) => btn(x, 24, w, 50, () => { MENU.tab = t; tone(760, 0.08, 'triangle', 0.06); }, () => {
+  [['main', 'LOADOUT + SETTINGS', 200, 230], ['index', 'SPELL INDEX', 442, 180], ['quests', 'QUESTS', 634, 150], ['shop', 'SHOP', 796, 140]].forEach(([t, name, x, w]) => btn(x, 24, w, 50, () => { MENU.tab = t; tone(760, 0.08, 'triangle', 0.06); }, () => {
     if (MENU.tab === t) { c.fillStyle = 'rgba(157,255,207,0.16)'; c.beginPath(); c.roundRect(x, 24, w, 50, 14); c.fill(); c.strokeStyle = '#9dffcf'; c.lineWidth = 3; c.stroke(); }
     label(name, x + w / 2, 56, MENU.tab === t ? '#9dffcf' : '#fff', F(900, 17), 'center');
   }));
@@ -4642,6 +5752,8 @@ function drawMenu() {
     }
   };
   if (MENU.tab === 'index') { drawIndex(c, B, btn, label, scrollBox); MENU.tex.needsUpdate = true; return; }
+  if (MENU.tab === 'quests') { drawQuests(c, B, btn, label); MENU.tex.needsUpdate = true; return; }
+  if (MENU.tab === 'shop') { drawShop(c, B, btn, label, scrollBox); MENU.tex.needsUpdate = true; return; }
   // ---- rune loadout: only the runes you own. Tap one to equip / take it off (4 max)
   const mine = ORDER.filter(owns);
   label('RUNE LOADOUT', 40, 108, '#b8acd9', F(900, 18));
@@ -4682,7 +5794,7 @@ function drawMenu() {
       label(s.toUpperCase(), x + 40, y + 30, SETTINGS.turnStick === s ? '#9dffcf' : '#fff', F(900, 16), 'center'); }));
   row('Snap angle', SETTINGS.turn + '°', 'turn', 486);
   if (NET.active) btn(540, 544, 450, 40, () => { leaveRoom(); toggleMenu(); }, (x, y) => label('Leave room', x + 225, y + 27, '#ff9a9a', F(800, 17), 'center'));
-  label(isVR() ? 'Poke a button with your hand  ·  X closes' : 'Click a button  ·  Tab or X closes', 990, 742, '#8a84a6', F(800, 15), 'right');
+  label(isVR() ? 'Point + pull the trigger to pick  ·  X closes' : 'Click a button  ·  Tab or X closes', 990, 742, '#8a84a6', F(800, 15), 'right');
   // ---- weapons: tap one you own to hold it (right grip in VR, right-click on desktop)
   label('WEAPON', 40, 640, '#b8acd9', F(900, 18));
   label('beat a land\'s boss to win its weapon', 990, 640, '#8a84a6', F(800, 14), 'right');
@@ -4722,7 +5834,7 @@ function drawIndex(c, B, btn, label, scrollBox) {
       label(own ? 'Tap to equip / unequip' : runeWhere(s), x + 106, y + 122, own ? '#8a84a6' : '#ffd36a', F(700, 12));
     });
   }));
-  label(isVR() ? 'Poke ▲ ▼ or push a thumbstick up / down to scroll  ·  X closes' : 'Scroll with the mouse wheel  ·  Tab or X closes', 990, 742, '#8a84a6', F(800, 15), 'right');
+  label(isVR() ? 'Point + pull the trigger to pick  ·  Thumbstick up / down scrolls  ·  X closes' : 'Scroll with the mouse wheel  ·  Tab or X closes', 990, 742, '#8a84a6', F(800, 15), 'right');
 }
 window.toggleMenu = () => toggleMenu();
 function toggleMenu() {
@@ -4731,8 +5843,11 @@ function toggleMenu() {
   if (isVR()) {
     if (MENU.open) {   // float it in front of you, facing you
       camera.getWorldDirection(tmp); tmp.y = 0; tmp.normalize();
-      MENU.mesh.position.copy(head).addScaledVector(tmp, 0.5); MENU.mesh.position.y -= 0.12;
+      // a bit further away and bigger than before, so long ape arms don't reach straight through it
+      MENU.mesh.position.copy(head).addScaledVector(tmp, 0.8); MENU.mesh.position.y -= 0.15;
+      MENU.mesh.scale.setScalar(1.35);
       MENU.mesh.lookAt(head.x, MENU.mesh.position.y, head.z); MENU.mesh.updateMatrixWorld(true);
+      hands.forEach(h => { h.menuLatch = true; h.menuClick = false; });   // the press that opened it doesn't click anything
     }
     MENU.mesh.visible = MENU.open; el('gmenu').style.display = 'none';
   } else {
@@ -4745,17 +5860,40 @@ function toggleMenu() {
 }
 function menuHit(u, v) { return MENU.btns.findIndex(b => u >= b.x && u <= b.x + b.w && v >= b.y && v <= b.y + b.h); }
 function updateMenu() {
+  const showL = MENU.open && isVR();
+  if (!showL) { for (const l of MENU.lasers) l.line.visible = l.dot.visible = false; }
   if (!MENU.open || !isVR()) return;
-  if (MENU.mesh.position.distanceTo(head) > 2.5) { toggleMenu(); return; }
+  if (MENU.mesh.position.distanceTo(head) > 3) { toggleMenu(); return; }
   let hov = -1;
-  for (const h of hands) {   // poke buttons with your hand
-    if (!h.active) continue;
-    const L = MENU.mesh.worldToLocal(tmp.copy(h.world));
-    const i = menuHit((L.x / 0.8 + 0.5) * 1024, (0.5 - L.y / 0.59375) * 760);
-    if (i >= 0 && Math.abs(L.z) < 0.12) hov = i;
-    if (i >= 0 && L.z < 0.03 && L.z > -0.12 && !h.menuLatch) { h.menuLatch = true; pulse(h, 0.6, 30); MENU.btns[i].fn(); if (MENU.open) drawMenu(); }
-    if (L.z > 0.06 || i < 0) h.menuLatch = false;
+  MENU.mesh.updateMatrixWorld(true); _mm.copy(MENU.mesh.matrixWorld).invert();
+  for (const h of hands) {
+    const las = MENU.lasers[h.i];
+    if (!h.active) { las.line.visible = las.dot.visible = false; h.menuClick = false; continue; }
+    // 1) laser pointer: a beam from your hand along where the controller points
+    h.hg.getWorldPosition(_mo); h.ctrl.getWorldQuaternion(_mq); _md.set(0, 0, -1).applyQuaternion(_mq);
+    const o = tmp.copy(_mo).applyMatrix4(_mm), e = tmp2.copy(_mo).add(_md).applyMatrix4(_mm).sub(o);   // in the menu's own space
+    let i = -1, len = 1.5;
+    if (e.z < -1e-4 && o.z > 0) {
+      const t = -o.z / e.z; const hx = o.x + e.x * t, hy = o.y + e.y * t;
+      const u = (hx / 0.8 + 0.5) * 1024, v = (0.5 - hy / 0.59375) * 760;
+      if (u >= 0 && u <= 1024 && v >= 0 && v <= 760) { i = menuHit(u, v); len = t; }   // t is already in metres (e is 1 m of world turned into menu space)
+    }
+    // hide the beam while the hand is right up against the menu (poking)
+    const L = MENU.mesh.worldToLocal(tmp3.copy(h.world));
+    const near = Math.abs(L.z) < 0.08;
+    las.line.visible = !near; las.dot.visible = !near && len < 1.5;
+    las.line.position.copy(_mo); las.line.quaternion.copy(_mq); las.line.scale.set(1, 1, len);
+    las.dot.position.copy(_mo).addScaledVector(_md, len - 0.005);
+    las.line.material.color.setHex(i >= 0 ? 0xffd45a : 0xbfe6ff); las.dot.material.color.setHex(i >= 0 ? 0xffd45a : 0xffffff);
+    if (!near && i >= 0) hov = i;
+    if (h.menuClick) { h.menuClick = false; if (i >= 0 && !near) { pulse(h, 0.6, 30); sfx.tap?.(_mo); MENU.btns[i].fn(); if (MENU.open) drawMenu(); } }
+    // 2) you can still poke buttons with your hand, too
+    const j = menuHit((L.x / 0.8 + 0.5) * 1024, (0.5 - L.y / 0.59375) * 760);
+    if (j >= 0 && near) hov = j;
+    if (j >= 0 && L.z < 0.03 && L.z > -0.12 && !h.menuLatch) { h.menuLatch = true; pulse(h, 0.6, 30); MENU.btns[j].fn(); if (MENU.open) drawMenu(); }
+    if (L.z > 0.06 || j < 0) h.menuLatch = false;
   }
+  if (!MENU.open) { for (const l of MENU.lasers) l.line.visible = l.dot.visible = false; return; }
   if (hov !== MENU.hover) { MENU.hover = hov; drawMenu(); }
   // push a thumbstick up / down to scroll the spell list
   const sdt = clamp(time - MENU.lt, 0, 0.1); MENU.lt = time;
@@ -4786,7 +5924,7 @@ function update(dt) {
   if (vr) updateAvatar(dt);
   updateShadow();
   if (vr) vrCombat(dt); else desktopCombat(dt);
-  ST.mana = Math.min(ST.maxMana, ST.mana + 11 * dt);
+  ST.mana = Math.min(ST.maxMana, ST.mana + 11 * (ST.relics.pearl ? 1.6 : 1) * dt);   // Mana Pearl relic
   if (ST.dead <= 0) ST.hp = Math.min(ST.maxHp, ST.hp + (ST.relics.hide ? 4 : 1.5) * dt);
   updateProjs(dt);
   updateEnemies(dt, time);
@@ -4806,7 +5944,7 @@ function update(dt) {
   if (WORLD === 'arena' && Math.hypot(P.x - ARENA.x, P.z - ARENA.z) > AR_OUT + 4) { P.copy(spawnPoint()); V.set(0, 0, 0); hands.forEach(h => h.anchored = false); }   // fell off the back of the colosseum
   hurtT = Math.max(0, hurtT - dt); flankT -= dt; notReadyT -= dt;
   for (const k in CDS) if (CDS[k] > 0) CDS[k] -= dt;
-  updateNewSpells(dt);
+  updateNewSpells(dt); updateRound28(dt); updateLimbs(dt); updateCosmetics(dt);
   hurtSphere.material.opacity = hurtT * 0.8; hurtSphere.visible = vr && hurtT > 0;
   el('vig').style.opacity = hurtT * 1.6 + (ST.dead > 0 ? 0.6 : 0);
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) { bannerEl.style.opacity = 0; vrBanner.visible = false; } }
