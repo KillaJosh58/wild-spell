@@ -1616,6 +1616,8 @@ const RARITY = [null,
 const runePower = s => (RARITY[ST.runes[s]] || RARITY[1]).mult;
 const owns = s => ST.runes[s] > 0;
 const dmgMult = () => 1;
+// overall damage knobs (Josh: swords and spells hit too hard). 1 = old damage, 0.7 = 30% less.
+const DMG_SCALE = { sword: 0.7, spell: 0.7, pvp: 0.7 };
 // VR: every equipped rune has its own button  [label, equipped slot]  (left column = left hand)
 const CAST_BTNS = [['L TRIGGER', 1], ['R TRIGGER', 0], ['Y', 3], ['B', 2]];
 const SPELLS = {
@@ -2021,6 +2023,7 @@ const body = new THREE.Group(); avatar.add(body);
   // inside faces aren't drawn, so the head never blocks your view.
   body.add(new THREE.Mesh(APE_GEO.body, furMat), new THREE.Mesh(APE_GEO.belly, bellyPatchMat));
 }
+body.scale.y = 0.93;   // a bit shorter, to match the shorter body collision
 const armSegGeo = new THREE.CylinderGeometry(0.85, 1, 1, 16, 1);   // thick at the shoulder/elbow end, thinner toward the wrist (meets the hand's fur sleeve)
 const arms = [0, 1].map(() => {
   const upper = new THREE.Mesh(armSegGeo, furMat), fore = new THREE.Mesh(armSegGeo, furMat);
@@ -2045,6 +2048,7 @@ function updateAvatar(dt) {
   for (const h of hands) {
     const a = arms[h.i]; const sx = h.side === 'left' ? -1 : 1;
     const show = h.active; a.upper.visible = a.fore.visible = a.elbowJ.visible = a.shoulderJ.visible = show;
+    if (show && (ST.armOff?.[h.side] || 0) > 0) a.upper.visible = a.fore.visible = a.elbowJ.visible = false;   // chopped off: just the shoulder stump
     if (!show) continue;
     a.sh.set(sx * 0.21, -0.29, 0.07); body.localToWorld(a.sh);
     a.wr.set(0, 0, 0.09); h.hg.localToWorld(a.wr);   // the forearm ends inside the hand's round fur wrist
@@ -2510,7 +2514,11 @@ function makeElite(e) {
   const s = glowSprite(0xffd24a, 3.2 * e.s, 0.4); s.position.y = 1.1 * e.s; e.g.add(s);
   banner(`An ELITE ${e.type === 'knight' ? 'Knight' : 'Witch'} appeared! Beat it for a chest`, '#ffd24a', 2.5);
 }
-function spawnFoe(type, x, z, opt) { const e = makeEnemy(type, x, z, opt); if (e && Math.random() < eliteChance()) makeElite(e); return e; }
+function spawnFoe(type, x, z, opt) {
+  const e = makeEnemy(type, x, z, opt); if (e && Math.random() < eliteChance()) makeElite(e);
+  if (e && coopHost()) { e.nid = ++NID; byNid.set(e.nid, e); sendAll(espawnMsg(e)); }   // tell friends about it
+  return e;
+}
 function onKill(e) {
   addStat('kills'); addStat(e.type === 'knight' ? 'knights' : 'mages');
   let xp = e.boss ? 200 : e.type === 'knight' ? 12 : 10;
@@ -2877,7 +2885,9 @@ function slamFx(e, dist) {
   const col = e.gooCol.getHex(), feet = new V3(e.pos.x, e.pos.y + 0.1, e.pos.z);
   ringFx(feet, col, 9, 0.7); ringFx(feet.clone().setY(0.3), 0xffffff, 6, 0.5); boomFx(feet, col, 2.4); sfx.boom(feet); pulseAll(1, 150);
   smokeBurst(feet, 12, 0x9a8f7c, 1, 0.6, 1.8);
-  if (dist < 9 && head.y - e.pos.y < 2.4 && ST.dead <= 0) { damagePlayer((14 * (1 - dist / 10) + 5) * e.dmgK, feet); V.y = Math.max(V.y, 5); }
+  const dMe = Math.hypot(head.x - e.pos.x, head.z - e.pos.z);
+  if (dMe < 9 && head.y - e.pos.y < 2.4 && ST.dead <= 0) { damagePlayer((14 * (1 - dMe / 10) + 5) * e.dmgK, feet); V.y = Math.max(V.y, 5); }
+  if (coopHost()) for (const p of NET.players.values()) { const d = Math.hypot(p.head.x - e.pos.x, p.head.z - e.pos.z); if (p.st && !p.st.dead && d < 9 && p.head.y - e.pos.y < 2.4) coopHit(p.id, (14 * (1 - d / 10) + 5) * e.dmgK, feet); }
 }
 function bossDown(e) {
   const r = e.region; if (!r) return;
@@ -3047,6 +3057,7 @@ function makeEnemy(type, x, z, opt = {}) {
   g.scale.setScalar(e.s);
   e.spawnA = 0; b.position.y = -1.95;   // rises up out of the ground
   if (e.boss) for (const k in e.plates) e.plates[k] *= 3;   // boss armor is much thicker
+  e.opt = { goo: gooCol.getHex(), nature: !!opt.nature, hpMult: opt.hpMult || 1, diff: opt.diff || 0, name: tag.name };
   enemies.push(e);
   sparks(tmp.set(x, 1, z), gooCol, 40, 4, 0.7, 0.06);
   return e;
@@ -3117,6 +3128,7 @@ const STUMP = { head: [0, 1.52, 0], armL: [-0.36, 1.42, 0], armR: [0.36, 1.42, 0
 function detach(e, name, dir, speed = 4) {
   if (e.lost.has(name) || !e.parts[name]) return;
   e.lost.add(name);
+  if (coopHost() && e.nid) sendAll({ t: 'ecut', id: e.nid, n: name, dir: dir.toArray().map(r2) });
   const v = tmp.set(MR(-2, 2), MR(3, 6), MR(-2, 2)).addScaledVector(dir, speed);
   toDebris(e.parts[name], v, e.gooCol);
   if (STUMP[name]) e.spurts.push({ local: new V3(...STUMP[name]), t: 2.5 });
@@ -3124,6 +3136,7 @@ function detach(e, name, dir, speed = 4) {
 }
 function breakPlate(e, plate, dir) {
   e.plates[plate] = 0;
+  if (coopHost() && e.nid) sendAll({ t: 'eplate', id: e.nid, p: plate, dir: dir.toArray().map(r2) });
   const bp = e.center.clone(); sfx.clang(bp); setTimeout(() => sfx.clang(bp), 60);
   if (plate === 'helm' || plate === 'chestPlate') detach(e, plate, dir, 5);   // the plate flies off
   else {   // limb armor cracks: dull and dented, goo glowing through
@@ -3145,9 +3158,13 @@ function cutOff(e, what, dir) {
 // opt: melee (swords/slaps: armor blocks more), pierce (ignores armor), zone (already known), slow
 function damageEnemy(e, dmg, hitPt, dir, opt = {}) {
   if (!e.alive) return;
+  if (e.puppet) { puppetHit(e, dmg, hitPt, dir, opt); return; }   // co-op: the room owner's game decides what happens
   dir = dir.clone();
-  dmg *= dmgMult();
-  if (opt.melee && ST.relics.fang) dmg *= 1.3;   // Wolf Fang relic
+  if (!opt.raw) {   // raw = a friend's hit, already powered up by THEIR relics on their side
+    e.lastHitBy = null;
+    dmg *= dmgMult() * (opt.melee ? DMG_SCALE.sword : DMG_SCALE.spell);
+    if (opt.melee && ST.relics.fang) dmg *= 1.3;   // Wolf Fang relic
+  }
   const z = opt.zone || (hitPt ? hitZone(e, hitPt, 0.3) : null) || ZONES[2];
   const at = hitPt || e.center;
   if (opt.slow) e.slowT = 3;
@@ -3192,6 +3209,12 @@ function killEnemy(e, dir, how = {}) {
   boomFx(e.center, e.gooCol, 1.6);
   scene.remove(e.g);
   sfx.bigSplat(e.center); flash(e.center, e.gooCol.getHex(), 15, 0.5, 7);
+  if (coopHost() && e.nid) { sendAll({ t: 'edie', id: e.nid, dir: dir.toArray().map(r2), sp: !!how.split, hl: !!how.headless }); byNid.delete(e.nid); }
+  if (e.puppet) { byNid.delete(e.nid); return; }   // a friend's game: the room owner told us it died; the rewards go to whoever killed it
+  if (e.lastHitBy && NET.players.has(e.lastHitBy)) {   // a friend got the kill: THEY get the XP, coins, chest and mana orbs
+    sendTo(e.lastHitBy, { t: 'ekill', ty: e.type, el: !!e.elite, df: e.diff || 0, c: e.center.toArray().map(r2) });
+    return;
+  }
   slowmo = how.headless || how.split ? 0.35 : 0.22;
   ST.kills++; onKill(e);
   dropOrbs(e.center, e.boss ? 20 : e.type === 'knight' ? 6 : 4);
@@ -3201,6 +3224,7 @@ function killEnemy(e, dir, how = {}) {
 function damagePlayer(dmg, from, attackerId) {
   if (ST.dead > 0) return;
   if (inSafeZone()) return;   // nobody can hurt you while you're at the computer
+  if (attackerId) dmg *= DMG_SCALE.pvp;   // hits from other players (their swords and spells) do less too
   if (ST.relics.hide) dmg *= 0.7;
   if (ST.skinT > 0) dmg *= 0.4;                                     // Stone Skin
   if (ST.bubbleT > 0) { dmg *= 0.25; sparks(head, 0x9fdcff, 8, 2); }   // Bubble Shield soaks most of it
@@ -3213,11 +3237,143 @@ function damagePlayer(dmg, from, attackerId) {
     const by = attackerId && NET.players.get(attackerId);
     banner(by ? `${by.name} knocked you out!` : 'Defeated! Respawning...', '#ff6a6a', 3);
     poof(head, NET.fur);   // cartoon: you burst into fur and sparkles
-    calmEnemies();
+    if (!NET.active) calmEnemies();   // with friends the monsters stay (they go after your friends instead)
     if (attackerId) sendAll({ t: 'ko', by: attackerId });
   }
 }
 // when you get knocked out, everything that was chasing you gives up and vanishes (bosses go back to waiting)
+// ================================================================= CO-OP MONSTERS (Josh: no enemies spawned with friends)
+// In a REALM room the room owner's game runs every monster (spawning near any player, walking, attacking whoever is
+// closest) and sends where they are 10x a second. Everyone else shows "puppet" copies. When you hit a puppet, the hit
+// goes to the owner's game, which decides armor, cut-offs and death and tells everyone. Whoever lands the killing hit
+// gets the XP, coins, quest progress and chest. Mage shots are copied to every game, and each game only checks if the
+// shot hit its OWN player. ARENA rooms stay player-vs-player only. Bosses are still solo only.
+const coopHost = () => NET.active && NET.isHost && WORLD === 'realm';
+const coopClient = () => NET.active && !NET.isHost && WORLD === 'realm';
+const r2 = v => Math.round(v * 100) / 100;
+let NID = 0;
+const byNid = new Map(), COOP = { sendT: 0, asked: new Map() };
+const espawnMsg = e => ({ t: 'espawn', id: e.nid, ty: e.type, x: r2(e.pos.x), z: r2(e.pos.z), o: e.opt, el: !!e.elite, lost: [...e.lost], pl: Object.keys(e.plates).filter(k => e.plates[k] <= 0) });
+// who can a monster go after? you + every living friend
+function coopPlayers() {
+  const out = [{ pos: head, id: null, dead: ST.dead > 0, safe: inSafeZone() }];
+  if (coopHost()) for (const p of NET.players.values()) if (p.st && !p.st.dead) out.push({ pos: p.head, id: p.id, dead: false, safe: inSafe(p.head.x, p.head.z) });
+  return out;
+}
+function coopTarget(e, dt) {
+  if (!coopHost()) return { pos: head, id: null, dead: ST.dead > 0, safe: inSafeZone() };
+  if ((e.tgT = (e.tgT || 0) - dt) > 0 && e.tg && (!e.tg.id || NET.players.has(e.tg.id))) return e.tg;
+  e.tgT = 0.5;
+  let best = null, bd = 1e9;
+  for (const P of coopPlayers()) { const d = P.pos.distanceTo(e.pos) + (P.dead || P.safe ? 1000 : 0); if (d < bd) { bd = d; best = P; } }
+  return e.tg = best;
+}
+function coopHit(id, dmg, at) { sendTo(id, { t: 'ehit', dmg: Math.round(dmg), at: at.toArray().map(r2) }); }
+// you hit a friend's-game monster: show the hit right away, send the real damage to the room owner
+function puppetHit(e, dmg, hitPt, dir, opt) {
+  dmg *= dmgMult() * (opt.melee ? DMG_SCALE.sword : DMG_SCALE.spell); if (opt.melee && ST.relics.fang) dmg *= 1.3;
+  const z = opt.zone || (hitPt ? hitZone(e, hitPt, 0.3) : null) || ZONES[2], at = hitPt || e.center;
+  e.hitT = 0.3; e.flashT = 0.12;
+  if (!isGap(e, z) && !opt.pierce) { sparks(at, 0xfff0b0, 14, 3.5, 0.3, 0.035); sfx.clang(at); e.lastArmor = true; }
+  else { goo(at, e.gooCol, Math.min(40, 8 + dmg * 0.6), dir, 3.8); sfx.squish(at); e.lastArmor = false; }
+  sendAll({ t: 'edmg', id: e.nid, d: r2(dmg), z: z.n, dir: dir.toArray().map(r2), pt: hitPt ? hitPt.toArray().map(r2) : null, me: !!opt.melee, pi: !!opt.pierce, sl: !!opt.slow });
+}
+function makePuppet(m) {
+  if (byNid.has(m.id) || (m.ty !== 'knight' && m.ty !== 'mage')) return;
+  const o = m.o || {};
+  const e = makeEnemy(m.ty, +m.x || 0, +m.z || 0, { goo: o.goo, nature: !!o.nature, hpMult: +o.hpMult || 1, diff: +o.diff || 0, name: String(o.name || '').slice(0, 24) || undefined });
+  if (m.el) { e.elite = true; const s = glowSprite(0xffd24a, 3.2 * e.s, 0.4); s.position.y = 1.1 * e.s; e.g.add(s); }
+  Object.assign(e, { puppet: true, nid: m.id, netPos: e.pos.clone(), netYaw: 0, netF: 0, netSeen: performance.now() });
+  for (const n of m.lost || []) if (e.parts[n]) { e.lost.add(n); e.parts[n].visible = false; }
+  for (const p of m.pl || []) if (p in e.plates) e.plates[p] = 0;
+  byNid.set(m.id, e);
+}
+function puppetCrawl(e) { if (e.lost.has('legL') && e.lost.has('legR') && !e.crawl) { e.crawl = true; e.b.position.y = -0.72; e.b.rotation.x = 0.55; } }
+// messages for co-op monsters (called from handleMsg)
+function coopMsg(m, from) {
+  switch (m.t) {
+    case 'espawn': if (coopClient()) makePuppet(m); return true;
+    case 'en': if (coopClient() && Array.isArray(m.l)) for (const r of m.l) {
+      const e = byNid.get(r[0]);
+      if (!e) { const t = COOP.asked.get(r[0]) || 0; if (performance.now() - t > 1500) { COOP.asked.set(r[0], performance.now()); sendAll({ t: 'eneed', id: r[0] }); } continue; }
+      e.netPos.set(+r[1], +r[2], +r[3]); e.netYaw = +r[4]; e.hp = +r[5]; e.maxHp = +r[6]; e.netF = r[7] | 0; e.netSeen = performance.now();
+    } return true;
+    case 'eneed': if (coopHost()) { const e = byNid.get(m.id); if (e && e.alive) sendTo(from, espawnMsg(e)); } return true;
+    case 'edmg': if (coopHost()) {
+      const e = byNid.get(m.id); if (!e || !e.alive || !Array.isArray(m.dir)) return true;
+      e.lastHitBy = from;
+      damageEnemy(e, clamp(+m.d || 0, 0, 400), Array.isArray(m.pt) ? new V3().fromArray(m.pt) : null, new V3().fromArray(m.dir), { raw: true, melee: !!m.me, pierce: !!m.pi, slow: !!m.sl, zone: ZONES.find(z => z.n === m.z) });
+      if (e.alive) e.lastHitBy = from;
+    } return true;
+    case 'efx': if (coopHost()) {
+      const e = byNid.get(m.id); if (!e || !e.alive) return true;
+      if (Array.isArray(m.kb)) e.kb.add(tmp.fromArray(m.kb).clampLength(0, 14));
+      if (m.root) e.rootT = Math.max(e.rootT || 0, clamp(+m.root, 0, 10));
+      if (m.slow) e.slowT = Math.max(e.slowT || 0, clamp(+m.slow, 0, 10));
+      if (m.stop) { e.stopT = Math.max(e.stopT || 0, clamp(+m.stop, 0, 6)); e.wind = 0; e.vel.set(0, 0, 0); }
+      if (m.vy) e.vel.y = Math.max(e.vel.y, clamp(+m.vy, 0, 12));
+    } return true;
+    case 'ecut': if (coopClient()) { const e = byNid.get(m.id); if (e && e.alive && e.parts[m.n] && Array.isArray(m.dir)) { detach(e, m.n, new V3().fromArray(m.dir)); puppetCrawl(e); } } return true;
+    case 'eplate': if (coopClient()) { const e = byNid.get(m.id); if (e && e.alive && m.p in e.plates) { if (m.p === 'helm' || m.p === 'chestPlate') e.plates[m.p] = 0; else breakPlate(e, m.p, new V3().fromArray(m.dir || [0, 0, 1])); } } return true;
+    case 'edie': if (coopClient()) { const e = byNid.get(m.id); if (e && e.alive) killEnemy(e, new V3().fromArray(Array.isArray(m.dir) ? m.dir : [0, 0, 1]), { split: !!m.sp, headless: !!m.hl }); } return true;
+    case 'ekill': if (m.to === NET.myId) {   // I got the kill in co-op: my rewards
+      const c = new V3().fromArray(Array.isArray(m.c) ? m.c : [head.x, head.y, head.z]);
+      ST.kills++; onKill({ type: m.ty === 'mage' ? 'mage' : 'knight', elite: !!m.el, boss: false, diff: clamp(+m.df || 0, 0, 4), pos: c.clone().setY(c.y - 1.1), region: null });
+      dropOrbs(c, m.ty === 'knight' ? 6 : 4); slowmo = 0.22; pulseAll(0.8, 80);
+    } return true;
+    case 'ehit': if (m.to === NET.myId && Array.isArray(m.at)) {
+      const at = new V3().fromArray(m.at);
+      if (shieldBlocks(at)) blockFx(at); else damagePlayer(clamp(+m.dmg || 0, 0, 60), at);
+    } return true;
+    case 'eshot': if (coopClient() && Array.isArray(m.o) && Array.isArray(m.v)) {
+      spawnProj({ pos: new V3().fromArray(m.o), vel: new V3().fromArray(m.v), r: clamp(+m.r || 0.16, 0.05, 0.5), owner: 'enemy', kind: 'orb', dmg: clamp(+m.dmg || 10, 0, 40), color: m.c | 0, life: 5, caster: byNid.get(m.id) || null });
+    } return true;
+  }
+  return false;
+}
+// friends' side: move the puppets to where the room owner says, animate them, and send back spell effects
+// (knockback, vines, frost, time stop) that your spells put on them
+function updatePuppets(dt) {
+  const now = performance.now();
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (!e.alive) { enemies.splice(i, 1); continue; }
+    if (!e.puppet || now - e.netSeen > 2500) { smokeBurst(e.center, 6, 0x555060, 0.8, 0.8, 1.2); e.alive = false; scene.remove(e.g); byNid.delete(e.nid); enemies.splice(i, 1); continue; }
+    const fx = {};
+    if (e.kb.lengthSq() > 0.25) fx.kb = e.kb.toArray().map(r2);
+    if ((e.rootT || 0) > 0) fx.root = r2(e.rootT);
+    if ((e.stopT || 0) > 0) fx.stop = r2(e.stopT);
+    if ((e.slowT || 0) > 0.6) fx.slow = r2(e.slowT);
+    if (e.vel.y > 1) fx.vy = r2(e.vel.y);
+    if (Object.keys(fx).length) { fx.t = 'efx'; fx.id = e.nid; sendAll(fx); }
+    e.kb.set(0, 0, 0); e.rootT = 0; e.stopT = 0; e.vel.set(0, 0, 0);
+    enemyCenters(e);
+    const k = Math.min(1, dt * 10), f = e.netF;
+    if (e.pos.distanceTo(e.netPos) > 6) e.pos.copy(e.netPos); else e.pos.lerp(e.netPos, k);
+    let dy = e.netYaw - e.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); e.yaw += dy * k; e.g.rotation.y = e.yaw;
+    e.wind = f & 1 ? 0.3 : 0; e.slam = !!(f & 256); e.castT = f & 2 ? 0.2 : 1; e.slowT = f & 512 ? 0.5 : 0;
+    if (f & 32) e.swingT = Math.max(e.swingT || 0, 0.3);
+    if (f & 128) e.recoilT = Math.max(e.recoilT || 0, 0.25);
+    if (f & 1) e.visor.color.set(0xff3030); else e.visor.color.copy(e.gooCol);
+    if (!(f & 8)) animateEnemy(e, !!(f & 4), dt);
+    e.flashT -= dt;
+    e.armor.emissive.setHex(f & 8 ? 0x2a1a5a : e.flashT > 0 ? 0xffffff : f & 512 ? 0x1d4d6a : 0x000000);
+    drawTag(e.tag, e.hp / e.maxHp);
+    for (let k2 = e.spurts.length - 1; k2 >= 0; k2--) {
+      const s = e.spurts[k2]; s.t -= dt;
+      if (s.t <= 0) { e.spurts.splice(k2, 1); continue; }
+      if (Math.random() < 0.7) emit(gooPool, e.b.localToWorld(tmp.copy(s.local)), tmp2.set(MR(-1, 1), MR(2, 4.5) * (s.t / 2.5), MR(-1, 1)), 1.5, MR(0.025, 0.05), e.gooCol, 1, Math.random() < 0.4);
+    }
+  }
+}
+function coopSend(dt) {   // room owner: where every monster is
+  if (!coopHost() || (COOP.sendT -= dt) > 0) return;
+  COOP.sendT = 0.1;
+  const l = [];
+  for (const e of enemies) if (e.alive && e.nid) l.push([e.nid, r2(e.pos.x), r2(e.pos.y), r2(e.pos.z), r2(e.yaw), Math.round(e.hp), Math.round(e.maxHp),
+    (e.wind > 0 ? 1 : 0) | (e.castT < 0.4 ? 2 : 0) | (e.moving ? 4 : 0) | (e.stopT > 0 ? 8 : 0) | (e.swingT > 0 ? 32 : 0) | (e.recoilT > 0 ? 128 : 0) | (e.slam ? 256 : 0) | (e.slowT > 0 ? 512 : 0)]);
+  sendAll({ t: 'en', l });
+}
 function calmEnemies() {
   for (const e of enemies) {
     if (!e.alive) continue;
@@ -3248,16 +3404,19 @@ function blockFx(at) {   // clang + sparks on the shield, a buzz in the shield h
 }
 
 function updateEnemies(dt, t) {
-  // spawning
-  if (ST.playing && !NET.active) {   // bots only in solo; multiplayer is player vs player
+  if (coopClient()) { updatePuppets(dt); return; }   // a friend's room: their game runs the monsters
+  for (const e of enemies) if (e.puppet && e.alive) { e.alive = false; scene.remove(e.g); byNid.delete(e.nid); }   // left the room: drop the copies
+  // spawning: solo, or the owner of a REALM room (then monsters appear around every player, not just you)
+  if (ST.playing && (!NET.active || coopHost())) {
     // creatures appear around you: each land has its own kind, tougher the harder the land is
-    const Z = zoneAt(head.x, head.z), FZ = Z ? null : forestAt(head.x, head.z);
-    const alive = enemies.filter(e => e.alive && !e.boss);
+    const pl = coopPlayers().filter(P => !P.dead), anc = pl.length ? pl[(Math.random() * pl.length) | 0].pos : head;
+    const Z = zoneAt(anc.x, anc.z), FZ = Z ? null : forestAt(anc.x, anc.z);
+    const alive = enemies.filter(e => e.alive && !e.boss), near = alive.filter(e => e.pos.distanceTo(anc) < 35).length;
     spawnT -= dt;
-    if (alive.length < (Z ? 3 + Z.diff : 3) && spawnT <= 0) {
-      spawnT = Z ? 4 : FZ ? 8 : 6;
+    if (near < (Z ? 3 + Z.diff : 3) && spawnT <= 0) {
+      spawnT = (Z ? 4 : FZ ? 8 : 6) / Math.max(1, pl.length * 0.75);   // more players = monsters come a bit faster
       for (let t = 0; t < 10; t++) {
-        const a = Math.random() * Math.PI * 2, d = MR(14, 24), x = head.x + Math.cos(a) * d, z = head.z + Math.sin(a) * d;
+        const a = Math.random() * Math.PI * 2, d = MR(14, 24), x = anc.x + Math.cos(a) * d, z = anc.z + Math.sin(a) * d;
         if (Math.abs(x) > MAP - 10 || Math.abs(z) > MAP - 10 || Math.hypot(x, z) < SAFE_R + 4 || topAt(x, z) > groundH(x, z) + 0.3) continue;
         const zz = zoneAt(x, z);
         if (zz && Math.hypot(x - zz.x, z - zz.z) < 16) continue;   // not inside a boss circle
@@ -3272,8 +3431,10 @@ function updateEnemies(dt, t) {
       }
     }
     // ones you've left far behind wander off
-    for (const e of alive) if (e.pos.distanceTo(head) > 75) { scene.remove(e.g); e.alive = false; }
+    const all = coopPlayers();
+    for (const e of alive) if (all.every(P => e.pos.distanceTo(P.pos) > 75)) { scene.remove(e.g); e.alive = false; }
   }
+  coopSend(dt);
   const target = head.clone(), safe = inSafeZone();
   { const fz = forestAt(head.x, head.z); if (ST.playing && fz !== ST.inForest) { ST.inForest = fz; if (fz) banner(fz.name, '#9dff9a', 2.2); } }
   if (ST.playing && safe !== ST.wasSafe) { ST.wasSafe = safe; banner(safe ? 'Safe zone: no fighting here' : 'You left the safe zone', safe ? '#9dffcf' : '#ffb066', 1.8); }
@@ -3281,10 +3442,17 @@ function updateEnemies(dt, t) {
     const e = enemies[i];
     if (!e.alive) { enemies.splice(i, 1); continue; }
     enemyCenters(e);
-    const dx = head.x - e.pos.x, dz = head.z - e.pos.z, dist = Math.hypot(dx, dz), dy = head.y - (e.pos.y + 1.2 * e.s);
+    if (e.stopT > 0) {   // ROYAL TIME STOP: frozen solid mid-move. No walking, swinging, casting, slamming or turning.
+      e.stopT -= dt;
+      if (e.stopT <= 0 && e.kb.length() > 12) e.kb.setLength(12);   // every hit you landed during the freeze lands at once
+      e.armor.emissive.setHex(0x2a1a5a); drawTag(e.tag, e.hp / e.maxHp);
+      continue;
+    }
+    const tg = coopTarget(e, dt), TH = tg.pos, tOK = !tg.dead && !tg.safe;   // who it's after: you, or (with friends) the closest player
+    const dx = TH.x - e.pos.x, dz = TH.z - e.pos.z, dist = Math.hypot(dx, dz), dy = TH.y - (e.pos.y + 1.2 * e.s);
     const nx = dx / (dist || 1), nz = dz / (dist || 1);
     const legsLost = (e.lost.has('legL') ? 1 : 0) + (e.lost.has('legR') ? 1 : 0);
-    const spd = (e.rootT > 0 ? 0 : e.slowT > 0 ? 0.4 : 1) * (ST.dead > 0 || safe ? 0 : 1) * [1, 0.55, 0.35][legsLost];   // vines = can't walk
+    const spd = (e.rootT > 0 ? 0 : e.slowT > 0 ? 0.4 : 1) * (tOK ? 1 : 0) * [1, 0.55, 0.35][legsLost];   // vines = can't walk
     const armR = e.lost.has('armR') ? DUMMY : e.parts.armR;
     e.slowT -= dt; e.atkT -= dt; e.jumpT -= dt; e.flashT -= dt; if (e.rootT > 0) e.rootT -= dt;
     let wx = 0, wz = 0;
@@ -3296,13 +3464,14 @@ function updateEnemies(dt, t) {
         if (e.wind <= 0) {
           armR.rotation.x = 0.9; e.atkT = 1.3; e.swingT = 0.35;
           if (e.slam) { e.slam = false; slamFx(e, dist); }
-          else if (dist < 1.9 * e.s && Math.abs(dy) < 1.4 * e.s) {
-            if (shieldBlocks(e.center)) { blockFx(e.center); e.kb.set(-nx * 5, 0, -nz * 5); V.addScaledVector(_shB, -1.2); }
+          else if (dist < 1.9 * e.s && Math.abs(dy) < 1.4 * e.s && tOK) {
+            if (tg.id) coopHit(tg.id, (e.lost.has('armR') ? 7 : 13) * e.dmgK, e.center);   // a friend: their game checks their shield
+            else if (shieldBlocks(e.center)) { blockFx(e.center); e.kb.set(-nx * 5, 0, -nz * 5); V.addScaledVector(_shB, -1.2); }
             else damagePlayer((e.lost.has('armR') ? 7 : 13) * e.dmgK, e.center);
           }
         }
-      } else if (e.boss && (e.slamT -= dt) <= 0 && dist < 9 && ST.dead <= 0 && !safe) { e.slamT = MR(5, 7.5); e.slam = true; e.wind = 0.9; e.visor.color.set(0xff3030); }
-      else if (e.atkT <= 0 && dist < 1.8 * e.s && Math.abs(dy) < 1.4 * e.s && ST.dead <= 0 && !safe) { e.wind = 0.5; e.visor.color.set(0xff3030); }
+      } else if (e.boss && (e.slamT -= dt) <= 0 && dist < 9 && tOK) { e.slamT = MR(5, 7.5); e.slam = true; e.wind = 0.9; e.visor.color.set(0xff3030); }
+      else if (e.atkT <= 0 && dist < 1.8 * e.s && Math.abs(dy) < 1.4 * e.s && tOK) { e.wind = 0.5; e.visor.color.set(0xff3030); }
       else armR.rotation.x = armR.rotation.x * 0.9 + 0.1 * Math.sin(e.walk) * 0.5 * (e.mv || 0);   // eases back to swinging along with the walk
       if (e.wind <= 0) e.visor.color.copy(e.gooCol);
       if (dy > 2 && dist < 7 && e.grounded && e.jumpT <= 0 && !legsLost && !e.boss) { e.vel.y = 8.5; e.jumpT = 2.5; e.kb.addScaledVector(tmp.set(nx, 0, nz), 3); }
@@ -3324,13 +3493,15 @@ function updateEnemies(dt, t) {
       armR.rotation.x = e.castT < 0.4 ? -1.6 : -0.3;
       if (e.castT <= 0) {
         e.castT = (e.boss ? 1.7 : Math.max(1.3, 2.6 - e.diff * 0.25)) * MR(0.8, 1.3);
-        if (dist < 30 && ST.dead <= 0 && !safe && !e.lost.has('armR')) {
+        if (dist < 30 && tOK && !e.lost.has('armR')) {
+          const target = TH.clone();
           const o = new V3(e.pos.x + nx * 0.5 * e.s, e.pos.y + 1.9 * e.s, e.pos.z + nz * 0.5 * e.s);
           const n = e.boss ? (e.diff > 2 ? 5 : 3) : 1, col = e.gooCol.getHex();   // bosses fire a spread of orbs
           for (let k = 0; k < n; k++) {
             const d = target.clone().add(tmp.set(MR(-.3, .3), MR(-.4, .1), MR(-.3, .3))).sub(o).normalize();
             if (n > 1) d.applyAxisAngle(UP, (k - (n - 1) / 2) * 0.17);
             spawnProj({ pos: o.clone(), vel: d.multiplyScalar(10.5), r: 0.16 * (e.boss ? 1.5 : 1), owner: 'enemy', kind: 'orb', dmg: 10 * e.dmgK, color: col, life: 5, caster: e });
+            if (coopHost() && e.nid) sendAll({ t: 'eshot', id: e.nid, o: o.toArray().map(r2), v: d.toArray().map(r2), r: r2(0.16 * (e.boss ? 1.5 : 1)), dmg: r2(10 * e.dmgK), c: col });
           }
           sfx.orb(o); runeFx(o, tmp2.copy(target).sub(o).normalize(), col, 0.45 * e.s); e.recoilT = 0.3;
         } else if (e.lost.has('armR')) e.castT = 0.5;
@@ -3357,7 +3528,8 @@ function updateEnemies(dt, t) {
     const wantYaw = Math.atan2(dx, dz);
     let dyaw = wantYaw - e.yaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
     e.yaw += dyaw * Math.min(1, dt * 6); e.g.rotation.y = e.yaw;
-    animateEnemy(e, Math.hypot(wx, wz) > 0.3, dt);
+    e.moving = Math.hypot(wx, wz) > 0.3;
+    animateEnemy(e, e.moving, dt);
     e.armor.emissive.setHex(e.flashT > 0 ? 0xffffff : e.slowT > 0 ? 0x1d4d6a : 0x000000);
     drawTag(e.tag, e.hp / e.maxHp);
     for (let k = e.spurts.length - 1; k >= 0; k--) {
@@ -4334,6 +4506,58 @@ function throwLimb(h) {
   debris.push({ obj: o, v, av: new V3(MR(-10, 10), MR(-10, 10), MR(-10, 10)), life: 20, color: h.limbColor, drip: 0.5, landed: false, thrown: fast });
   h.limb = null; if (fast) sfx.gust(o.position);
 }
+// ---- PvP ARM CHOPPING (Josh's idea): swing your weapon HARD through another player's arm and it pops off in a puff of fur.
+// It lands on the ground for anyone to grab and bonk people with. Their arm grows back after ARM_REGROW seconds, and
+// until then that hand can't cast, grab or hold a weapon (moving with it still works, so nobody gets stuck).
+const ARM_REGROW = 5;
+ST.armOff = { left: 0, right: 0 };
+const _chopM = new V3();
+function tryChop(p, h) {   // attacker side: did my blade go through one of their arms?
+  const A = p.av, ao = p.st?.ao; if (!A) return false;
+  if (inSafeZone() || inSafe(p.head.x, p.head.z)) return false;
+  for (let i = 0; i < 2; i++) {
+    if (ao && ao[i]) continue;   // already off
+    const a = A.arms[i];
+    const d = Math.min(segDist(a.el, h.base, h.tip), segDist(a.wr, h.base, h.tip), segDist(_chopM.copy(a.el).lerp(a.wr, 0.5), h.base, h.tip), segDist(_chopM.copy(a.el).lerp(a.sh, 0.5), h.base, h.tip));
+    if (d > 0.09) continue;
+    p.swordCd = performance.now() + 500;
+    sendTo(p.id, { t: 'chop', arm: i ? 'right' : 'left' });
+    hitRemote(p, 10, a.el.clone());
+    pulse(h, 1, 90); sfx.slap(a.el);
+    return true;
+  }
+  return false;
+}
+function chopMyArm(side, from) {   // victim side
+  if (ST.dead > 0 || inSafeZone() || ST.armOff[side] > 0) return;
+  ST.armOff[side] = ARM_REGROW;
+  const h = handBySide(side), who = NET.players.get(from)?.name || 'Someone';
+  const at = isVR() ? h.world.clone() : head.clone().setY(head.y - 0.5);
+  if (h.limb) throwLimb(h);
+  dropApeArm(at, NET.fur, new V3(MR(-2, 2), 3, MR(-2, 2)));
+  poofHit(at, NET.fur); pulse(h, 1, 250);
+  banner(`${who} chopped off your ${side} arm! It grows back in ${ARM_REGROW} seconds`, '#ff9a7a', 2.5);
+}
+function dropApeArm(pos, fur, vel) {   // a furry ape forearm + hand you can pick up (stump at the top)
+  const g = new THREE.Group();
+  const fm = new THREE.MeshStandardMaterial({ color: fur, map: TEX.pixfur, roughness: 1 }), sk = new THREE.MeshStandardMaterial({ color: SKIN_COLOR, roughness: 0.7 });
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 10), fm));
+  const fore = new THREE.Mesh(armSegGeo, fm); fore.scale.set(0.054, 0.36, 0.054); fore.position.y = -0.18; g.add(fore);
+  const hand = makeHandModel(sk, fm); hand.rotation.x = -Math.PI / 2; hand.position.y = -0.4; g.add(hand);
+  shadowify(g); g.position.copy(pos); scene.add(g);
+  toDebris(g, vel, new THREE.Color(fur), 0);
+  debris[debris.length - 1].life = 30;
+}
+function updateArmOff(dt) {
+  for (const h of hands) {
+    let t = ST.armOff[h.side];
+    if (ST.dead > 0) t = 0;
+    else if (t > 0) { t -= dt; if (t <= 0) { banner(`Your ${h.side} arm grew back!`, '#9dffcf', 1.5); sfx.squish(h.world); pulse(h, 0.5, 60); } }
+    ST.armOff[h.side] = Math.max(0, t);
+    const k = t > 0 ? clamp(1 - t / ARM_REGROW, 0.15, 1) : 1;   // the hand grows back from tiny
+    h.model.scale.set((h.side === 'left' ? 1 : -1) * k, k, k);
+  }
+}
 // loose knight pieces lying in the ARENA so PvP has clubs too (there are no monsters to chop there)
 function makeLoosePiece() {
   const g = new THREE.Group(), leg = Math.random() < 0.5;
@@ -4386,7 +4610,22 @@ function orbPair(col, size) {
   return g;
 }
 function castVoid(o, d, pw, owner) {
-  const dir = d.clone().normalize(), right = new V3().crossVectors(dir, UPV).normalize(); if (right.lengthSq() < 0.01) right.set(1, 0, 0);
+  const dir = d.clone().normalize();
+  if (owner === 'player') {
+    // aim help (Josh: it aimed too high). It flies ~70 m, so a tiny upward tilt of your hand sent it over everyone's heads.
+    // 1) lock onto the enemy closest to where you're pointing (within ~25 degrees, 60 m)
+    let best = null, bc = Math.cos(0.44);
+    for (const e of enemies) {
+      if (!e.alive) continue;
+      const to = _vAim.copy(e.center).sub(o), dist = to.length(); if (dist > 60 || dist < 1) continue;
+      const fl = _vAim2.copy(to).setY(0).normalize(), c = fl.dot(_vAim3.copy(dir).setY(0).normalize());
+      if (c > bc) { bc = c; best = e; }
+    }
+    if (best) dir.copy(best.center).sub(o).normalize();
+    // 2) nothing to lock onto: keep it close to level (a little up or down is fine)
+    else { dir.y = clamp(dir.y, -0.35, 0.08); dir.normalize(); }
+  }
+  const right = new V3().crossVectors(dir, UPV).normalize(); if (right.lengthSq() < 0.01) right.set(1, 0, 0);
   const c0 = o.clone().addScaledVector(dir, 0.7);
   const red = orbPair(0xff2a3a, 0.12), blue = orbPair(0x2a6aff, 0.12), g = new THREE.Group(); g.add(red, blue); scene.add(g);
   const ball = new THREE.Group(); ball.visible = false; scene.add(ball);
@@ -4430,6 +4669,7 @@ function castVoid(o, d, pw, owner) {
     if ((f.rem -= dt) <= 0) { f.rem = 0.25; hurtRemotes(ball.position, R + 0.4, 60); }
   }, end() { light.t = 0.01; } });
 }
+const _vAim = new V3(), _vAim2 = new V3(), _vAim3 = new V3();
 // ---- APE KING'S FIST: a giant golden fist punches down out of the sky
 const GOLD_MAT = shared(new THREE.MeshStandardMaterial({ color: 0xffd24a, emissive: 0xb07a10, emissiveIntensity: 0.7, metalness: 0.8, roughness: 0.25 }));
 function castApeFist(tgt, d, pw, owner) {
@@ -4473,7 +4713,7 @@ function castTimestop(o, d, pw, owner) {
   tone(1760, 0.4, 'sine', 0.06, 0.25); tone(880, 0.6, 'triangle', 0.05, 0.5);
   const frozen = [];
   if (owner === 'player') {
-    for (const e of enemies) if (e.alive && e.center.distanceTo(at) < rad) { e.rootT = Math.max(e.rootT || 0, hold); e.slowT = Math.max(e.slowT || 0, hold); e.atkT = Math.max(e.atkT || 0, hold); e.slamT = Math.max(e.slamT || 0, hold); e.teleT = Math.max(e.teleT || 0, hold); e.vel.set(0, 0, 0); e.kb.set(0, 0, 0); }
+    for (const e of enemies) if (e.alive && e.center.distanceTo(at) < rad) { e.stopT = hold; e.wind = 0; e.slam = false; e.vel.set(0, 0, 0); e.kb.set(0, 0, 0); }
     for (const p of projs) if (p.owner !== 'player' && p.pos.distanceTo(at) < rad) { frozen.push([p, p.vel.clone()]); p.vel.set(0, 0, 0); p.life += hold; }
     banner('TIME STOP! Everything around you is frozen for 5 seconds', '#c8b8ff', 3);
   }
@@ -4483,6 +4723,7 @@ function castTimestop(o, d, pw, owner) {
     dome.material.opacity = 0.12 * Math.min(1, (f.life - f.t) / 0.5);
     if ((tick -= dt) <= 0) { tick = 0.5; tone(f.t % 1 < 0.5 ? 1400 : 1000, 0.05, 'square', 0.03); }   // tick... tock...
     for (const [p] of frozen) if (!p.dead) p.vel.set(0, 0, 0);
+    if (owner === 'player') for (const p of projs) if (p.owner !== 'player' && !p.dead && !frozen.some(q => q[0] === p) && p.pos.distanceTo(at) < rad) { frozen.push([p, p.vel.clone()]); p.vel.set(0, 0, 0); p.life += f.life - f.t; }   // shots flying INTO the bubble freeze too
   }, end() {
     for (const [p, v] of frozen) if (!p.dead) p.vel.copy(v);
     if (owner === 'player') banner('Time moves again', '#b8acd9', 1.2);
@@ -4710,6 +4951,8 @@ function handleMsg(m, from) {
       if (p && shieldBlocks(p.head)) { blockFx(p.head); sendTo(from, { t: 'blk', at: _shA.toArray().map(v => +v.toFixed(2)) }); }   // they hit my shield: tell them
       else damagePlayer(clamp(+m.dmg || 0, 0, 60), p ? p.head : null, from);
     } break;
+    case 'chop': if (m.to === NET.myId) chopMyArm(m.arm === 'left' ? 'left' : 'right', from); break;
+    case 'espawn': case 'en': case 'eneed': case 'edmg': case 'efx': case 'ecut': case 'eplate': case 'edie': case 'ekill': case 'ehit': case 'eshot': coopMsg(m, from); break;
     case 'blk': if (Array.isArray(m.at)) { const at = new V3().fromArray(m.at); sfx.clang(at); sparks(at, 0xffe08a, 18, 3); banner('Blocked by their shield!', '#ffe08a', 1.2); } break;
     case 'push': if (Array.isArray(m.v)) { V.add(tmp.fromArray(m.v).clampLength(0, 12)); hands.forEach(h => h.anchored = false); noGripT = 0.25; } break;
     case 'ko': {
@@ -4848,6 +5091,7 @@ function makeRemoteAvatar(fur, name) {
   const bodyG = new THREE.Group(); root.add(bodyG);
   const face2d = makeFace2D();
   bodyG.add(new THREE.Mesh(APE_GEO.body, fm), new THREE.Mesh(APE_GEO.belly, bellyPatchMat), new THREE.Mesh(APE_GEO.face, face2d.mat));
+  bodyG.scale.y = 0.93;
   // arms + hands
   const arms = [0, 1].map(() => {
     const upper = new THREE.Mesh(armSegGeo, fm), fore = new THREE.Mesh(armSegGeo, fm);
@@ -4899,6 +5143,10 @@ function updateRemote(p, dt) {
     arm.sh.set(sx * 0.21, -0.29, 0.07); A.bodyG.localToWorld(arm.sh);
     arm.wr.set(0, 0, 0.09); H.hg.localToWorld(arm.wr);
     ikArm(arm, sx, A.byaw);
+    // their arm got chopped off: it flies off (everyone gets a copy to pick up) and grows back a few seconds later
+    const off = !!(s.ao && s.ao[i]);
+    if (off && !H.wasOff) { const wp = H.hg.getWorldPosition(new V3()); dropApeArm(wp, p.fur, new V3(MR(-2, 2), 3, MR(-2, 2))); poofHit(wp, p.fur); }
+    H.wasOff = off; H.hg.visible = !off; arm.upper.visible = arm.fore.visible = arm.elbowJ.visible = !off;
   }
   // ---- voice -> face
   const lvl = p.muted ? 0 : (voiceLevel(p) || 0);
@@ -4938,7 +5186,7 @@ function myState() {
       hd.push({ p: _hp.toArray().map(r3), q: _hq.toArray().map(r3), ti: 0, gr: side === 'right' ? 1 : 0.4, fl: false, sw: side === 'right', sh: side === 'left' && ST.shieldUp, gc: SPELLS[dSpell].color });
     }
   }
-  return { t: 's', h: head.toArray().map(r3), q: _hq.toArray().map(r3), hd, dead: ST.dead > 0, hp: Math.ceil(ST.hp), mh: ST.maxHp, cs: cosKey() };
+  return { t: 's', h: head.toArray().map(r3), q: _hq.toArray().map(r3), hd, dead: ST.dead > 0, hp: Math.ceil(ST.hp), mh: ST.maxHp, cs: cosKey(), ao: [ST.armOff.left > 0 ? 1 : 0, ST.armOff.right > 0 ? 1 : 0] };
 }
 const r3 = v => Math.round(v * 1000) / 1000;
 function netUpdate(dt) {
@@ -5517,13 +5765,15 @@ function vrCombat(dt) {
     h.gem.material.color.setHex(SPELLS[h.spell].color);
     const isR = h.side === 'right';
     // grab a chopped-off piece lying near your hand with the grip button: it becomes a club (let go to throw it)
-    if (h.gripHeld && !h.gripWas && !h.limb) { const d = nearDebris(h.world, 0.45); if (d) grabLimb(h, d); }
-    if (!h.gripHeld && h.limb) throwLimb(h);
+    const armGone = (ST.armOff[h.side] || 0) > 0;   // chopped off in PvP: this hand can't grab, swing or cast until it grows back
+    if (armGone) h.wantCast = false;
+    if (h.gripHeld && !h.gripWas && !h.limb && !armGone) { const d = nearDebris(h.world, 0.45); if (d) grabLimb(h, d); }
+    if ((!h.gripHeld || armGone) && h.limb) throwLimb(h);
     h.gripWas = h.gripHeld;
     if (h.limb) swingLimb(h, dt);
-    h.sword.visible = isR && h.gripHeld && !h.limb;
-    h.shield.visible = !isR && h.gripHeld && !h.limb;
-    if (!isR) ST.shieldUp = h.gripHeld && !h.limb;
+    h.sword.visible = isR && h.gripHeld && !h.limb && !armGone;
+    h.shield.visible = !isR && h.gripHeld && !h.limb && !armGone;
+    if (!isR) ST.shieldUp = h.gripHeld && !h.limb && !armGone;
     if (h.shield.visible) aimShield(h);
     if (h.wantCast) {
       h.spell = h.wantCast; h.wantCast = false;
@@ -5552,6 +5802,7 @@ function vrCombat(dt) {
       }
       if (h.tipSpeed > W.minSp) for (const t of remoteTargets()) {   // sword vs other players
         if ((t.p.swordCd || 0) > performance.now()) continue;
+        if (h.tipSpeed > 5 && tryChop(t.p, h)) continue;   // a hard swing through their arm chops it off
         const dh = segDist(t.head, h.base, h.tip), db = segDist(t.body, h.base, h.tip);
         if (dh < 0.24 || db < 0.34) { t.p.swordCd = performance.now() + 400; hitRemote(t.p, clamp(h.tipSpeed * 4, 10, 35) * (dh < 0.24 ? 1.3 : 1) * imbueMult() * W.dmg, dh < db ? t.head : t.body); pulse(h, 0.9, 60); }
       }
@@ -5911,7 +6162,9 @@ let time = 0, hudT = 0;
 function update(dt) {
   const vr = isVR();
   time += dt;
-  if (calibT > 0) { calibT -= dt; if (calibT <= 0) feetOffset = clamp(camera.position.y * 0.5, 0.55, 0.95); }
+  // your body's bottom sits ABOVE where your long ape arms reach, so your hands hit the ground before your body does
+  // (Josh: "body is longer than arms messes up movement"). It used to be half your height (up to 0.95 m).
+  if (calibT > 0) { calibT -= dt; if (calibT <= 0) feetOffset = clamp(camera.position.y * 0.3, 0.4, 0.5); }
   if (ST.dead > 0) {
     ST.dead -= dt;
     if (ST.dead <= 0) { P.copy(spawnPoint()); V.set(0, 0, 0); ST.hp = ST.maxHp; ST.mana = ST.maxMana; hands.forEach(h => h.anchored = false); banner('Back in the fight!', '#9dffcf'); }
@@ -5944,7 +6197,7 @@ function update(dt) {
   if (WORLD === 'arena' && Math.hypot(P.x - ARENA.x, P.z - ARENA.z) > AR_OUT + 4) { P.copy(spawnPoint()); V.set(0, 0, 0); hands.forEach(h => h.anchored = false); }   // fell off the back of the colosseum
   hurtT = Math.max(0, hurtT - dt); flankT -= dt; notReadyT -= dt;
   for (const k in CDS) if (CDS[k] > 0) CDS[k] -= dt;
-  updateNewSpells(dt); updateRound28(dt); updateLimbs(dt); updateCosmetics(dt);
+  updateNewSpells(dt); updateRound28(dt); updateLimbs(dt); updateCosmetics(dt); updateArmOff(dt);
   hurtSphere.material.opacity = hurtT * 0.8; hurtSphere.visible = vr && hurtT > 0;
   el('vig').style.opacity = hurtT * 1.6 + (ST.dead > 0 ? 0.6 : 0);
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) { bannerEl.style.opacity = 0; vrBanner.visible = false; } }
